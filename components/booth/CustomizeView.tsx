@@ -1,0 +1,200 @@
+"use client";
+
+import { AnimatePresence, motion } from "motion/react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { CAPTION_MAX, filterOption, frameColorOption, LAYOUTS, layoutOption } from "@/lib/booth/options";
+import { clampCaption, validateEmail } from "@/lib/booth/session";
+import { clearShots, updateSettings, useBooth } from "@/lib/booth/store";
+import { stripGeometry } from "@/lib/compose/layout";
+import { FooterBar, GroupLabel, StageTop, StepHeader, StepSlide } from "./BoothChrome";
+import { ColorSwatches, FilterChips, IntensitySlider, Segmented, useToday } from "./Controls";
+import { StripPreview, useFilterCss } from "./StripPreview";
+
+/** Step 02 · Customize Free (Figma 21:154), with 8 filters + intensity (N1) and the privacy line (N4). */
+export function CustomizeView() {
+  const router = useRouter();
+  const { settings } = useBooth();
+  const date = useToday();
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity);
+
+  // Arriving here directly (or from Filter Lab) means the Free booth.
+  useEffect(() => {
+    if (settings.booth !== "free") updateSettings({ booth: "free" });
+  }, [settings.booth]);
+
+  const layout = layoutOption(settings.layout);
+  const color = frameColorOption(settings.frameColor);
+  const filter = filterOption(settings.filter);
+  const g = stripGeometry(settings.layout);
+
+  function next() {
+    const error = validateEmail(settings.email);
+    setEmailError(error);
+    if (error) {
+      emailRef.current?.focus();
+      return;
+    }
+    updateSettings({ email: settings.email.trim() });
+    router.push("/booth/enter");
+  }
+
+  return (
+    <StepSlide step={2}>
+      {defs}
+      <StepHeader
+        eyebrow="STEP 02 OF 05"
+        title="Customize Your"
+        accent="Moment."
+        intro="Dress up your strip before the flash. Every change shows up on the preview right away — nothing is final until you step inside."
+        hint={
+          <>
+            watch it change
+            <br />
+            as you pick&nbsp;&nbsp;←
+          </>
+        }
+      />
+      <div className="mt-6 grid gap-6 lg:mt-[38px] lg:grid-cols-[520fr_736fr] lg:gap-10">
+        {/* Preview stage (21:284) */}
+        <section
+          aria-label="Live preview"
+          className="flex flex-col items-center justify-between gap-4 rounded-md bg-ink p-4 shadow-[5px_5px_0_var(--color-ink)] md:p-5 lg:min-h-[478px]"
+        >
+          <div className="w-full">
+            <StageTop left="LIVE PREVIEW" right={`${layout.poses} POSES · ${g.inches.w}×${g.inches.h} IN`} />
+          </div>
+          <div className="grid flex-1 place-items-center py-2">
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.div
+                key={`${settings.layout}-${settings.frameColor}`}
+                initial={{ opacity: 0, scale: 0.97 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.97 }}
+                transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <StripPreview
+                  layout={settings.layout}
+                  frameColor={settings.frameColor}
+                  caption={settings.caption}
+                  date={date}
+                  filterCss={css}
+                  className={settings.layout === "2x2" ? "w-[min(254px,62vw)]" : "w-[min(168px,42vw)]"}
+                />
+              </motion.div>
+            </AnimatePresence>
+          </div>
+          <p className="text-center text-xs text-on-dark/60">Preview only — your real shots appear here after the flash.</p>
+        </section>
+
+        {/* Options panel (21:310) */}
+        <section
+          aria-label="Strip options"
+          className="flex flex-col gap-5 rounded-md border-[1.5px] border-(--color-dashed) bg-cream px-4 py-5 shadow-[3px_3px_0_var(--color-ink)] md:px-7 md:py-6"
+        >
+          <div className="flex flex-col gap-3">
+            <GroupLabel label="FRAME COLOR" value={color.label} />
+            <ColorSwatches value={settings.frameColor} onChange={(frameColor) => updateSettings({ frameColor })} />
+          </div>
+          <div className="flex flex-col gap-3">
+            <GroupLabel label="FILTER" value={filter.label} />
+            <FilterChips value={settings.filter} onChange={(f) => updateSettings({ filter: f })} />
+            <IntensitySlider
+              value={settings.filterIntensity}
+              onChange={(filterIntensity) => updateSettings({ filterIntensity })}
+              disabled={settings.filter === "original"}
+            />
+          </div>
+          <div className="flex flex-col gap-3">
+            <GroupLabel label="LAYOUT" value={`${layout.poses} poses`} />
+            <Segmented
+              label="Layout"
+              value={settings.layout}
+              onChange={(l) => {
+                updateSettings({ layout: l });
+                clearShots();
+              }}
+              options={LAYOUTS.map((l) => ({
+                value: l.id,
+                label: (
+                  <>
+                    {l.label} <span className="font-mono text-[11px] text-muted">{l.grid}</span>
+                  </>
+                ),
+              }))}
+            />
+          </div>
+          <div className="grid gap-5 md:grid-cols-2 md:gap-4">
+            <div className="flex flex-col gap-3">
+              <GroupLabel label="CAPTION" value="optional" id="caption-label" />
+              <div className="flex h-[50px] items-center gap-2 rounded-md border-[1.5px] border-ink bg-cream px-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink">
+                <input
+                  aria-labelledby="caption-label"
+                  value={settings.caption}
+                  maxLength={CAPTION_MAX}
+                  placeholder="dua kota, satu frame"
+                  onChange={(e) => updateSettings({ caption: clampCaption(e.target.value) })}
+                  className="min-w-0 flex-1 bg-transparent font-display text-lg italic outline-none placeholder:text-muted/60"
+                />
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {settings.caption.length} / {CAPTION_MAX}
+                </span>
+              </div>
+            </div>
+            <div className="flex flex-col gap-3">
+              <GroupLabel label="EMAIL" value="strip sent here" id="email-label" />
+              <input
+                ref={emailRef}
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                aria-labelledby="email-label"
+                aria-invalid={!!emailError}
+                aria-describedby="email-help"
+                value={settings.email}
+                placeholder="nadia.putri@gmail.com"
+                onChange={(e) => {
+                  updateSettings({ email: e.target.value });
+                  if (emailError) setEmailError(validateEmail(e.target.value));
+                }}
+                onBlur={() => settings.email && setEmailError(validateEmail(settings.email))}
+                className={`h-[50px] rounded-md border-[1.5px] bg-cream px-4 text-[15px] outline-none placeholder:text-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
+                  emailError ? "border-curtain-red" : "border-ink"
+                }`}
+              />
+              <p id="email-help" className="text-xs leading-[18px] text-muted">
+                {emailError ? (
+                  <span className="font-medium text-curtain-red">{emailError} </span>
+                ) : (
+                  "Only used to send your strip. "
+                )}
+                See our{" "}
+                <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">
+                  Privacy Policy
+                </Link>
+                .
+              </p>
+            </div>
+          </div>
+        </section>
+      </div>
+      <FooterBar
+        step={2}
+        summaryLabel="YOU PICKED"
+        summary={`Free · ${color.label} · ${filter.label}`}
+        back={{ label: "←  Back", href: "/booth" }}
+        next={{
+          label: (
+            <>
+              NEXT: ENTER BOOTH <span aria-hidden className="text-lg">→</span>
+            </>
+          ),
+          onClick: next,
+        }}
+      />
+    </StepSlide>
+  );
+}
