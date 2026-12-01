@@ -8,6 +8,14 @@ import type { ComponentProps } from "react";
 export const primaryButton =
   "inline-flex items-center justify-center gap-3 rounded-md border-2 border-curtain-deep bg-curtain-red font-semibold text-cream shadow-[var(--shadow-offset)_var(--shadow-offset)_0_var(--color-ink)] transition-[translate,box-shadow] duration-150 ease-[var(--ease-out)] [--shadow-offset:5px] hover:-translate-x-px hover:-translate-y-px active:translate-x-[3px] active:translate-y-[3px] active:[--shadow-offset:2px] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink";
 
+/** Disabled look for primary buttons (e.g. "PICK A BOOTH FIRST"). */
+export const primaryDisabled =
+  "disabled:cursor-not-allowed disabled:border-line disabled:bg-paper-deep disabled:text-muted disabled:shadow-none disabled:translate-0";
+
+/** Secondary button from Figma (Button / Secondary / Back): cream, 2px ink border. */
+export const secondaryButton =
+  "inline-flex items-center justify-center gap-2 rounded-md border-2 border-ink bg-cream px-6 py-3.5 text-[15px] font-medium text-ink transition-[translate,background-color] duration-150 ease-[var(--ease-out)] hover:-translate-y-px hover:bg-paper active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 disabled:translate-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink";
+
 export function ButtonLink({ className = "", ...props }: ComponentProps<typeof Link>) {
   return <Link className={`${primaryButton} ${className}`} {...props} />;
 }

@@ -134,3 +134,75 @@ body {
 .journey-traveller[data-moving] [data-body] {
   animation: bounce-step 280ms ease-in-out infinite;
 }
+
+/* Booth: freshly composed strip "develops" from a pale, soft print (Keep). */
+@keyframes develop {
+  from {
+    opacity: 0.25;
+    filter: sepia(0.9) brightness(1.6) contrast(0.55) blur(3px);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    filter: none;
+  }
+}
+.animate-develop {
+  animation: develop 2.6s var(--ease-out) both;
+}
+
+/* Booth range slider (intensity). --fill is the value in %. */
+.booth-range {
+  appearance: none;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+}
+.booth-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--color-curtain-red) var(--fill), var(--color-line) var(--fill));
+}
+.booth-range::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--color-curtain-red) var(--fill), var(--color-line) var(--fill));
+}
+.booth-range-dark::-webkit-slider-runnable-track {
+  background: linear-gradient(to right, var(--color-step-mustard) var(--fill), rgb(244 235 221 / 0.25) var(--fill));
+}
+.booth-range-dark::-moz-range-track {
+  background: linear-gradient(to right, var(--color-step-mustard) var(--fill), rgb(244 235 221 / 0.25) var(--fill));
+}
+.booth-range::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -7px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--color-cream);
+  border: 2px solid var(--color-ink);
+}
+.booth-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-cream);
+  border: 2px solid var(--color-ink);
+}
+.booth-range:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-develop {
+    animation: rise-fade 600ms ease-out both;
+  }
+}
+@keyframes rise-fade {
+  from {
+    opacity: 0;
+  }
+}
