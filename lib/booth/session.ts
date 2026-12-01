@@ -1,0 +1,87 @@
+import { FILTER_IDS, type FilterId } from "@/lib/filters/matrix";
+import {
+  BOOTHS,
+  CAPTION_MAX,
+  COUNTDOWNS,
+  type BoothId,
+  type Countdown,
+  FRAME_COLORS,
+  type FrameColor,
+  LAYOUTS,
+  type LayoutId,
+  MAX_RETAKES,
+} from "./options";
+
+/** Everything the person picks before the flash. Shapes follow `Session.settings` in docs/API_CONTRACT.md. */
+export interface BoothSettings {
+  booth: BoothId | null;
+  frameColor: FrameColor;
+  filter: FilterId;
+  filterIntensity: number;
+  layout: LayoutId;
+  caption: string;
+  email: string;
+  countdown: Countdown;
+  shutterSound: boolean;
+}
+
+export const DEFAULT_SETTINGS: BoothSettings = {
+  booth: null,
+  frameColor: "curtain-red",
+  filter: "warm",
+  filterIntensity: 100, // N1
+  layout: "1x4",
+  caption: "",
+  email: "",
+  countdown: 3,
+  shutterSound: true,
+};
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+export function validateEmail(email: string): string | null {
+  const v = email.trim();
+  if (!v) return "Add an email so we can send your strip.";
+  if (!EMAIL_RE.test(v)) return "That email doesn't look right.";
+  return null;
+}
+
+export const clampCaption = (caption: string) => caption.slice(0, CAPTION_MAX);
+
+/** Accepts anything (e.g. old sessionStorage) and returns valid settings. */
+export function sanitizeSettings(raw: unknown): BoothSettings {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Partial<Record<keyof BoothSettings, unknown>>;
+  const pick = <T>(value: unknown, allowed: readonly T[], fallback: T): T =>
+    allowed.includes(value as T) ? (value as T) : fallback;
+  const intensity = Number(r.filterIntensity);
+  return {
+    booth: pick<BoothId | null>(r.booth, [null, ...BOOTHS.map((b) => b.id)], DEFAULT_SETTINGS.booth),
+    frameColor: pick(r.frameColor, FRAME_COLORS.map((c) => c.id), DEFAULT_SETTINGS.frameColor),
+    filter: pick(r.filter, FILTER_IDS, DEFAULT_SETTINGS.filter),
+    filterIntensity: Number.isFinite(intensity) ? Math.round(Math.min(100, Math.max(0, intensity))) : 100,
+    layout: pick(r.layout, LAYOUTS.map((l) => l.id), DEFAULT_SETTINGS.layout),
+    caption: typeof r.caption === "string" ? clampCaption(r.caption) : "",
+    email: typeof r.email === "string" ? r.email.slice(0, 254) : "",
+    countdown: pick(r.countdown, COUNTDOWNS, DEFAULT_SETTINGS.countdown),
+    shutterSound: typeof r.shutterSound === "boolean" ? r.shutterSound : true,
+  };
+}
+
+/* ---------- Shots and retakes (K9: max 3 retakes per pose) ---------- */
+
+export const retakesLeft = (retakes: readonly number[], pose: number) => MAX_RETAKES - (retakes[pose] ?? 0);
+export const canRetake = (retakes: readonly number[], pose: number) => retakesLeft(retakes, pose) > 0;
+
+/** First pose without a photo, or -1 when the strip is full. */
+export function nextPose<T>(shots: readonly (T | null)[], poses: number): number {
+  for (let i = 0; i < poses; i++) if (!shots[i]) return i;
+  return -1;
+}
+
+export const isComplete = <T>(shots: readonly (T | null)[], poses: number) => nextPose(shots, poses) === -1;
+
+/** "26 · 11 · 2026", the date printed on the strip. */
+export function stripDate(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getDate())} · ${p(d.getMonth() + 1)} · ${d.getFullYear()}`;
+}
