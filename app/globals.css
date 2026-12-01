@@ -1,0 +1,136 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens from the Figma variable collection "Brand Colors".
+ * Names mirror the Figma variables (bg/paper -> --color-paper, etc.).
+ * Do not add colors here that are not in Figma.
+ */
+@theme {
+  /* Backgrounds & surfaces */
+  --color-paper: #f4ebdd; /* bg/paper */
+  --color-paper-deep: #eadfcb; /* bg/paper-deep */
+  --color-cream: #fff9ee; /* surface/cream */
+  --color-ink: #2b211c; /* surface/ink, text/ink */
+
+  /* Text */
+  --color-muted: #7a6a5c; /* text/muted */
+  --color-on-dark: #f4ebdd; /* text/on-dark */
+
+  /* Brand */
+  --color-curtain-red: #b5372d; /* brand/curtain-red */
+  --color-curtain-deep: #7e1f1a; /* brand/curtain-deep */
+
+  /* Metal */
+  --color-silver: #c9cbcd; /* metal/silver */
+  --color-silver-deep: #8d9196; /* metal/silver-deep */
+  --color-chrome-light: #eef0f1; /* metal/chrome-light */
+
+  /* Borders */
+  --color-line: #d7c8ae; /* border/line */
+  --color-dashed: #b9a687; /* border/dashed */
+
+  /* Step accents (01–05) */
+  --color-step-mustard: #d9a441; /* step/01-mustard */
+  --color-step-sage: #8fa37e; /* step/02-sage */
+  --color-step-blue: #6f93a8; /* step/03-blue */
+  --color-step-terracotta: #c8643b; /* step/04-terracotta */
+  --color-step-mauve: #a9738f; /* step/05-mauve */
+
+  /* Misc */
+  --color-flash: #ffffff; /* flash/white */
+  --color-road-asphalt: #2e2723; /* road/asphalt */
+  --color-road-edge: #eadfcb; /* road/edge */
+  --color-road-dash: #e8c25a; /* road/dash */
+
+  /* Typography (CSS variables come from next/font in app/layout.tsx) */
+  --font-display: var(--font-fraunces); /* headlines, booth names */
+  --font-sans: var(--font-dm-sans); /* body, buttons */
+  --font-mono: var(--font-space-mono); /* eyebrows, labels */
+  --font-hand: var(--font-caveat); /* handwritten captions */
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans), sans-serif;
+}
+
+/*
+ * Motion system (PROMPT_BUILD_WEBSITE.md §4.1).
+ * UI: 150–300 ms, ease-out. Only transform/opacity (filter for photo "develop").
+ */
+:root {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Fraunces in Figma: SOFT 0, WONK 1, opsz 9. */
+.font-display {
+  font-variation-settings: "SOFT" 0, "WONK" 1, "opsz" 9;
+}
+
+/*
+ * Fixed-size Figma illustrations (booth, wall, journey road) scale with their
+ * container: `.design-scale` is the container, the child sets --design-w.
+ * tan(atan2(a, b)) turns the length ratio a/b into a plain number.
+ */
+.design-scale {
+  container-type: inline-size;
+  position: relative;
+  /* `scale` does not change layout size, so the box keeps the design ratio itself. */
+  aspect-ratio: var(--design-ratio, auto);
+}
+.design-scale > .design-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  scale: tan(atan2(100cqw, var(--design-w)));
+}
+
+/* Hero headline: lines rise one after another (80 ms stagger). */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+  }
+}
+.animate-rise {
+  animation: rise 600ms var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 80ms + 80ms);
+}
+
+/* Ticker: endless loop, paused on hover or when off screen. */
+@keyframes ticker {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.animate-ticker {
+  animation: ticker 40s linear infinite;
+}
+.ticker:hover .animate-ticker,
+.ticker[data-paused="true"] .animate-ticker {
+  animation-play-state: paused;
+}
+
+/* Journey character: small bounce while moving. */
+@keyframes bounce-step {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise,
+  .animate-ticker {
+    animation: none;
+  }
+}
+
+.journey-traveller [data-body] {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+.journey-traveller[data-moving] [data-body] {
+  animation: bounce-step 280ms ease-in-out infinite;
+}

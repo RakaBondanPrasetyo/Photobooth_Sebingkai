@@ -1,0 +1,168 @@
+# API Contract — photo/booth (v1)
+
+> Status: **v1, 30 Nov 2026.** Keputusan utama sudah disepakati dengan rekan backend (lihat "Keputusan"). Detail endpoint masih bisa disesuaikan bersama sebelum fase 3.
+> Backend bebas memilih stack. Yang mengikat hanya bentuk HTTP di bawah ini.
+> Frontend memakai mock dengan bentuk yang sama (`lib/api/mock`) sampai endpoint asli siap.
+> Sumber kebutuhan: `docs/PRD.md`.
+
+## Konvensi
+
+- **Satu repo** (keputusan 30 Nov 2026): backend dibuat sebagai Next.js Route Handlers di repo yang sama.
+  - Base URL: `/api` (origin yang sama, tanpa CORS).
+  - Pembagian folder: rekan backend memegang `app/api/**` dan `lib/server/**` (database, Midtrans, email, storage). Frontend memegang sisanya. Kode di `lib/server/**` tidak boleh di-import oleh komponen client.
+  - Frontend memilih mock/live lewat `NEXT_PUBLIC_API_MODE=mock|live`.
+- Format: JSON, `camelCase`, waktu dalam ISO 8601 UTC, uang dalam **rupiah (integer)**.
+- ID publik berupa string acak (bukan auto-increment).
+- Error: status HTTP yang sesuai + body
+  ```json
+  { "error": { "code": "QRIS_EXPIRED", "message": "Teks yang bisa ditampilkan" } }
+  ```
+- Sesi pengguna (tanpa akun): saat sesi dibuat, backend mengembalikan `sessionToken`. Frontend mengirimnya sebagai `Authorization: Bearer <sessionToken>` di request yang menyangkut sesi itu.
+- Admin: login → **cookie httpOnly** (lihat bagian 7).
+
+## Tipe bersama
+
+```ts
+type Booth = "free" | "premium" | "frame" | "filter" | "together";
+type Tier = "free" | "premium";
+type Mode = "single" | "together";
+type FilterId = "original" | "warm" | "bw" | "film" | "sepia" | "soft-glow" | "faded-90s" | "cool-blue";
+type FrameColor = "curtain-red" | "ink" | "cream" | "sage" | "mustard" | "mauve";
+type Layout = "1x4" | "2x2" | "1x3" | string; // Premium: dari frame
+
+interface Frame {
+  id: string; name: string;
+  category: "classic" | "seasonal" | "celebration";
+  tag?: "best-seller" | "new";
+  tier: Tier; layout: string;
+  slots: { x: number; y: number; w: number; h: number }[]; // kanvas 600×1800
+  caption: { font: string; color: string; y: number } | null;
+  thumbnailUrl: string;      // resolusi rendah, publik
+  description?: string;      // untuk Frame Detail
+}
+
+interface Session {
+  id: string; tier: Tier; mode: Mode; booth: Booth;
+  status: "draft" | "awaiting_payment" | "active" | "completed" | "expired";
+  settings: {
+    frameId?: string; frameColor?: FrameColor; filter: FilterId; filterIntensity: number; // 0–100
+    layout: Layout; caption?: string; countdown: 3 | 5 | 10; shutterSound: boolean;
+  };
+  email?: string;
+  createdAt: string;
+}
+```
+
+## 1. Frame
+
+| Method | Path | Fungsi |
+|---|---|---|
+| GET | `/frames?tier=&category=` | Daftar frame yang dipublikasikan (Frame Library, Customize Premium) |
+| GET | `/frames/{id}` | Detail satu frame (Frame Detail) |
+| GET | `/sessions/{id}/frames/{frameId}/overlay` | **Hanya untuk sesi Premium yang sudah paid.** Mengembalikan `{ overlayUrl, expiresAt }` (signed URL resolusi penuh) |
+
+## 2. Sesi
+
+| Method | Path | Body / respons |
+|---|---|---|
+| POST | `/sessions` | Body: `{ booth, tier, mode, settings, email, privacyConsent: true }` → `201 { session, sessionToken }` |
+| GET | `/sessions/{id}` | `{ session }`. Dipakai untuk melanjutkan sesi setelah refresh |
+| PATCH | `/sessions/{id}` | Ubah `settings`/`email` selama status `draft` |
+
+Validasi: email wajib dan valid; `privacyConsent` harus `true`; caption ≤ 30 karakter.
+
+## 3. Pembayaran (Premium, QRIS Midtrans)
+
+| Method | Path | Body / respons |
+|---|---|---|
+| POST | `/sessions/{id}/orders` | Membuat pesanan + QRIS dinamis → `201 { order }` |
+| GET | `/orders/{orderId}` | `{ order }`. Dipolling frontend setiap 3 detik dan dipanggil saat tombol "I'VE PAID" ditekan |
+| POST | `/webhooks/midtrans` | Hanya untuk Midtrans (tidak dipanggil frontend) |
+
+```ts
+interface Order {
+  orderId: string; sessionId: string; amount: 15000;
+  status: "pending" | "paid" | "expired" | "failed";
+  qrisString: string;         // string QRIS mentah dari Midtrans; frontend merender QR-nya sendiri (juga untuk "Save QR")
+  merchantName: string; nmid: string;
+  itemLabel: string;          // "Premium session · Retro Film"
+  expiresAt: string;          // pop-up menampilkan hitung mundur
+}
+```
+
+Aturan:
+- Status `paid` **hanya** berasal dari webhook yang tervalidasi (signature, nominal, order ID).
+- Webhook idempoten.
+- QR kedaluwarsa → frontend memanggil `POST /sessions/{id}/orders` lagi (order baru); pengaturan sesi tetap.
+- Setelah `paid`, sesi berubah `active`.
+
+## 4. Hasil foto & email
+
+| Method | Path | Body / respons |
+|---|---|---|
+| POST | `/sessions/{id}/photos/upload-url` | Body: `{ kind: "strip_png" \| "gif" \| "pdf", contentType, size }` → `{ uploadUrl, photoId }` (signed upload ke storage) |
+| POST | `/sessions/{id}/photos/{photoId}/complete` | Menandai upload selesai |
+| POST | `/sessions/{id}/email` | Kirim (atau kirim ulang) strip ke email sesi → `202 { status: "queued" }` |
+| GET | `/sessions/{id}/email` | `{ status: "queued" \| "sent" \| "failed", sentAt? }` untuk state di halaman Keep |
+
+Strip digabung di browser; backend hanya menyimpan. Foto dihapus otomatis setelah 30 hari.
+
+## 5. Share & Memory Wall
+
+| Method | Path | Body / respons |
+|---|---|---|
+| POST | `/sessions/{id}/share` | → `{ slug, url }` (link `/s/{slug}`) |
+| GET | `/shares/{slug}` | Data publik strip yang dibagikan (gambar + caption) |
+| PATCH | `/sessions/{id}/share` | Body: `{ onWall: boolean }`. Opt-in/opt-out Memory Wall. Untuk Together, host dan tamu masing-masing mengirim persetujuannya |
+| GET | `/wall?limit=12` | Strip yang **sudah disetujui admin** (dan, untuk Together, disetujui kedua orang), terbaru dulu |
+
+```ts
+interface WallItem { id: string; imageUrl: string; caption: string; handle?: string; approvedAt: string; }
+```
+
+## 6. Together
+
+| Method | Path | Body / respons |
+|---|---|---|
+| POST | `/sessions/{id}/room` | Host membuat room → `{ code, joinUrl, expiresAt }` (maks. 30 menit) |
+| GET | `/rooms/{code}` | Info untuk layar Join: nama host, booth, pengaturan, kursi tersisa, status |
+| POST | `/rooms/{code}/join` | Body: `{ guestName }` (≤ 20 karakter) → `{ guestToken }` |
+| GET | `/rooms/{code}/turn` | Kredensial TURN sementara (berlaku ± 1 jam) → `{ iceServers: RTCIceServer[] }`. Dibuat backend dengan API Cloudflare TURN; API key tidak pernah dikirim ke browser |
+
+### Kanal realtime (disetujui rekan backend, 30 Nov 2026)
+- **Video:** WebRTC peer-to-peer langsung antar browser (dikerjakan frontend).
+- **Signaling + lobby:** **Supabase Realtime**, channel `room:{code}`:
+  - *Presence* untuk siapa yang ada di lobby (host/tamu, nama, siap atau belum).
+  - *Broadcast* untuk event berikut.
+- Backend menyiapkan project Supabase dan memastikan hanya pemegang `sessionToken` host atau `guestToken` tamu yang bisa masuk channel room itu.
+
+| Event (broadcast) | Pengirim | Isi |
+|---|---|---|
+| `signal` | keduanya | `{ to, description? , candidate? }` (offer/answer/ICE) |
+| `ready` | keduanya | `{ role, checks: { camera, light, face } }` |
+| `countdown:start` | host | `{ pose, startAt }` (waktu server, supaya hitungan sama di kedua layar) |
+| `retake` | host | `{ pose }` |
+| `shot` | tamu | `{ pose }` (foto tamu dikirim lewat WebRTC data channel, bukan lewat Supabase) |
+| `done` | host | `{ sessionId }` |
+| `leave` | keduanya | `{ role }` |
+
+## 7. Admin (jika UI admin dibuat frontend, P6)
+
+| Method | Path | Fungsi |
+|---|---|---|
+| POST | `/admin/login`, `/admin/logout` | Login admin. Body login: `{ email, password }` → `204` + `Set-Cookie` (httpOnly). Logout menghapus cookie |
+| GET | `/admin/me` | `{ email }` jika cookie valid, `401` jika tidak. Dipakai UI admin untuk cek status login |
+| GET/POST/PATCH/DELETE | `/admin/frames[/{id}]` | Kelola frame (upload overlay, slot, kategori, tier, publish) |
+| GET | `/admin/wall?status=pending` | Antrean moderasi |
+| PATCH | `/admin/wall/{id}` | Body: `{ status: "approved" \| "rejected" }` |
+| GET | `/admin/transactions?from=&to=` | Daftar transaksi |
+| GET | `/admin/transactions/export?format=csv\|xlsx` | Unduh rekap |
+
+## Keputusan
+- Satu repo (Next.js Route Handlers di `app/api/**`).
+- QRIS dikirim sebagai string mentah (`qrisString`).
+- Realtime Together: Supabase Realtime + Cloudflare TURN (disetujui).
+- Login admin: cookie `HttpOnly`, `Secure`, `SameSite=Lax`, ± 8 jam; request yang mengubah data dicek header `Origin`. Token tidak disimpan di `localStorage`.
+
+## Pertanyaan untuk rekan backend
+Belum ada pertanyaan terbuka.

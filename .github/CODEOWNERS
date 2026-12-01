@@ -1,0 +1,10 @@
+# Siapa yang otomatis diminta review untuk setiap bagian repo.
+# Baris yang lebih bawah menang atas baris di atasnya.
+
+# Frontend (default untuk semua file)
+*                       @RakaBondanPrasetyo
+
+# Backend: ganti @USERNAME-BACKEND dengan username GitHub rekan backend,
+# lalu hapus tanda # di dua baris berikut.
+# /app/api/             @USERNAME-BACKEND
+# /lib/server/          @USERNAME-BACKEND

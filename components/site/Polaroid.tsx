@@ -1,0 +1,26 @@
+import Image from "next/image";
+import type { WallItem } from "@/lib/api/types";
+
+/**
+ * Polaroid from the Memory Wall (Figma 3:110…): cream card, 7 px border,
+ * photo about 69% of the height, Caveat caption underneath. Sizes in design px.
+ */
+export function Polaroid({ item, w, h, captionSize }: { item: WallItem; w: number; h: number; captionSize: number }) {
+  const photoH = Math.round(h * 0.69);
+  return (
+    <figure
+      className="relative bg-cream shadow-[0_6px_14px_rgb(43_33_28/0.22)]"
+      style={{ width: w, height: h, padding: 7 }}
+    >
+      <div className="relative w-full overflow-hidden bg-paper-deep" style={{ height: photoH }}>
+        <Image src={item.imageUrl} alt="" fill sizes={`${w}px`} className="object-cover" />
+      </div>
+      <figcaption
+        className="truncate pt-1 text-center font-hand font-bold leading-tight text-ink"
+        style={{ fontSize: captionSize }}
+      >
+        {item.caption}
+      </figcaption>
+    </figure>
+  );
+}

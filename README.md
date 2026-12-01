@@ -1,0 +1,72 @@
+# photo/booth — Photobooth LDR
+
+[![CI](https://github.com/RakaBondanPrasetyo/PhotoBooth_Sebingkai/actions/workflows/ci.yml/badge.svg)](https://github.com/RakaBondanPrasetyo/PhotoBooth_Sebingkai/actions/workflows/ci.yml)
+
+Photobooth yang jalan di browser: pilih booth, atur strip, berfoto, lalu simpan strip-nya. Ada juga mode **Together**: dua orang di dua perangkat berbeda berfoto ke satu strip yang sama.
+
+![Homepage photo/booth](docs/images/home.jpg)
+
+## Status
+
+| Bagian | Status |
+|---|---|
+| Fondasi (design token, motion, CI) | ✅ |
+| Homepage: booth, journey, memory wall | ✅ |
+| Frame library | ✅ |
+| Sesi foto, Together, pembayaran | 🚧 dalam pengerjaan |
+
+## Tech stack
+
+- [Next.js 16](https://nextjs.org) (App Router) + React 19 + TypeScript
+- Tailwind CSS 4, dengan warna dan font dari variabel Figma "Brand Colors" (`app/globals.css`, `@theme`)
+- GSAP untuk animasi scroll, Motion untuk animasi UI
+- Zod untuk validasi data, Vitest + Testing Library untuk test
+
+## Menjalankan di lokal
+
+Butuh Node.js 22 atau lebih baru (lihat `.nvmrc`).
+
+```bash
+npm install
+npm run dev      # http://localhost:3000
+```
+
+| Perintah | Fungsi |
+|---|---|
+| `npm run dev` | Server pengembangan |
+| `npm run build` | Build produksi |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | Pemeriksaan TypeScript |
+| `npm test` | Unit test (Vitest) |
+
+## Struktur folder
+
+```
+app/              halaman (Next.js App Router)
+  (site)/         halaman publik: home, frames, how-it-works
+  dev/            halaman uji komponen, khusus development
+  api/            route handler backend (milik tim backend, menyusul)
+components/
+  motion/         helper animasi (GSAP, Motion, reveal)
+  site/           komponen per halaman
+  ui/             komponen dasar (Button, Nav, Ticker)
+lib/              logika non-UI: api client + mock, frames, wall
+  server/         kode khusus server (milik tim backend, menyusul)
+public/           aset statis
+docs/             PRD, kontrak API, gambar README
+```
+
+## Tim dan pembagian kerja
+
+Satu repo dikerjakan dua orang:
+
+- **Frontend**: semua kecuali folder backend. Data diambil lewat `lib/api` (pakai mock sampai endpoint asli siap).
+- **Backend**: `app/api/**` dan `lib/server/**`.
+
+Kesepakatan endpoint ada di [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md). Kebutuhan produk lengkap ada di [`docs/PRD.md`](docs/PRD.md).
+
+## Alur kontribusi
+
+1. Buat branch dari `main`, misalnya `feat/sesi-foto` atau `fix/navbar-mobile`.
+2. Sebelum push, pastikan `lint`, `typecheck`, `test`, dan `build` lolos.
+3. Buka pull request dan isi checklist-nya. CI akan menjalankan pemeriksaan yang sama.
