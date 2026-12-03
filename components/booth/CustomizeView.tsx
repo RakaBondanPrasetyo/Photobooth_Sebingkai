@@ -6,7 +6,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { CAPTION_MAX, filterOption, frameColorOption, LAYOUTS, layoutOption } from "@/lib/booth/options";
 import { clampCaption, validateEmail } from "@/lib/booth/session";
-import { clearShots, updateSettings, useBooth } from "@/lib/booth/store";
+import { api, errorMessage } from "@/lib/api";
+import { saveFreeSession } from "@/lib/booth/remote";
+import { clearShots, getBooth, updateSettings, useBooth } from "@/lib/booth/store";
 import { stripGeometry } from "@/lib/compose/layout";
 import { FooterBar, GroupLabel, StageTop, StepHeader, StepSlide } from "./BoothChrome";
 import { ColorSwatches, FilterChips, IntensitySlider, Segmented, useToday } from "./Controls";
@@ -18,6 +20,8 @@ export function CustomizeView() {
   const { settings } = useBooth();
   const date = useToday();
   const [emailError, setEmailError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity);
 
@@ -31,7 +35,8 @@ export function CustomizeView() {
   const filter = filterOption(settings.filter);
   const g = stripGeometry(settings.layout);
 
-  function next() {
+  async function next() {
+    if (saving) return;
     const error = validateEmail(settings.email);
     setEmailError(error);
     if (error) {
@@ -39,7 +44,19 @@ export function CustomizeView() {
       return;
     }
     updateSettings({ email: settings.email.trim() });
-    router.push("/booth/enter");
+    setSaving(true);
+    setSaveError(null);
+    try {
+      // POST /sessions (or PATCH the draft this tab already has).
+      const { created } = await saveFreeSession(api, getBooth().settings);
+      // Photos belong to a session: a new session starts with an empty strip.
+      if (created) clearShots();
+      router.push("/booth/enter");
+    } catch (e) {
+      setSaveError(errorMessage(e));
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -189,11 +206,13 @@ export function CustomizeView() {
         next={{
           label: (
             <>
-              NEXT: ENTER BOOTH <span aria-hidden className="text-lg">→</span>
+              {saving ? "SAVING…" : "NEXT: ENTER BOOTH"} <span aria-hidden className="text-lg">→</span>
             </>
           ),
           onClick: next,
+          disabled: saving,
         }}
+        note={saveError && <span role="alert">{saveError}</span>}
       />
     </StepSlide>
   );

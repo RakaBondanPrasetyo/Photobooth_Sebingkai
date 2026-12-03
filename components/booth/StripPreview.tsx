@@ -80,7 +80,8 @@ export function StripPreview({
         if (shot) {
           return (
             <motion.img
-              key={shot}
+              // Slot + photo: a new photo in the slot replays the drop, and two identical frames can't clash.
+              key={`${i}:${shot}`}
               src={shot}
               alt=""
               initial={{ opacity: 0, y: "-30%", scale: 1.08 }}

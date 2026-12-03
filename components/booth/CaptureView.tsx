@@ -13,6 +13,7 @@ import { BoothInterior } from "./BoothInterior";
 import { CameraError } from "./CameraError";
 import { useToday } from "./Controls";
 import { StripPreview, useFilterCss } from "./StripPreview";
+import { useSessionGuard } from "./useSessionGuard";
 
 type Phase = "idle" | "counting" | "captured" | "done";
 
@@ -21,11 +22,13 @@ export function CaptureView() {
   const router = useRouter();
   const fromKeep = useSearchParams().get("from") === "keep";
   const reduced = useReducedMotion();
-  const { settings, shots, retakes } = useBooth();
+  useSessionGuard();
+  const { settings, shots, retakes, restored } = useBooth();
   const date = useToday();
   const videoRef = useRef<HTMLVideoElement>(null);
   const camera = useCamera(videoRef);
-  const ready = camera.status === "ready";
+  // Wait for shots saved before a refresh, so the sequence resumes at the right pose.
+  const ready = camera.status === "ready" && restored;
   const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity);
 
   const poses = layoutOption(settings.layout).poses;
@@ -33,7 +36,8 @@ export function CaptureView() {
   const [phase, setPhase] = useState<Phase>("idle");
   const [count, setCount] = useState<number>(settings.countdown);
   const [flashes, setFlashes] = useState(0);
-  const [lastShot, setLastShot] = useState(() => shots.reduce((last, s, i) => (s ? i : last), -1));
+  const [pickedLast, setLastShot] = useState<number | null>(null);
+  const lastShot = pickedLast ?? shots.reduce((last, s, i) => (s ? i : last), -1);
 
   // The sequence: get ready → count down → flash + capture → next pose.
   useEffect(() => {
@@ -118,7 +122,7 @@ export function CaptureView() {
         <BoothInterior
           videoRef={videoRef}
           videoFilter={css}
-          showVideo={ready}
+          showVideo={camera.status === "ready"}
           className="aspect-[3/4] sm:aspect-[4/3] lg:aspect-auto lg:h-[580px]"
           top={
             <StageTop

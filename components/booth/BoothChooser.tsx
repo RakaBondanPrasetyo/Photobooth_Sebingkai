@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { BOOTHS, type BoothId, type BoothOption } from "@/lib/booth/options";
 import { updateSettings, useBooth } from "@/lib/booth/store";
 import { FooterBar, StepHeader, StepSlide } from "./BoothChrome";
@@ -78,6 +78,8 @@ export function BoothChooser() {
   const router = useRouter();
   const { settings } = useBooth();
   const picked = BOOTHS.find((b) => b.id === settings.booth) ?? null;
+  // Set by Enter/Capture/Keep when the saved session has expired.
+  const expired = useSearchParams().get("expired") === "1";
 
   const next = !picked
     ? { label: "PICK A BOOTH FIRST", onClick: () => undefined, disabled: true }
@@ -111,7 +113,11 @@ export function BoothChooser() {
         summary={picked ? picked.picked : "Nothing picked yet"}
         back={{ label: "←  Back", href: "/" }}
         next={next}
-        note={picked && "comingSoon" in picked.next ? picked.next.comingSoon : undefined}
+        note={
+          picked && "comingSoon" in picked.next
+            ? picked.next.comingSoon
+            : expired && <span role="status">Your last booth session expired, so we started a fresh one.</span>
+        }
       />
     </StepSlide>
   );

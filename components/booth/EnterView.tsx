@@ -13,6 +13,7 @@ import { CameraError } from "./CameraError";
 import { Segmented, Toggle } from "./Controls";
 import { CameraIcon, FaceScanIcon, PersonIcon, SunIcon } from "./icons";
 import { useFilterCss } from "./StripPreview";
+import { useSessionGuard } from "./useSessionGuard";
 
 type Check = { title: string; status: string; tone: "ok" | "warn" | "wait" | "guide"; Icon: typeof CameraIcon };
 
@@ -26,6 +27,7 @@ const TONE = {
 /** Step 03 · Enter Booth (Figma 21:378): live camera, light check, countdown and shutter sound. */
 export function EnterView() {
   const router = useRouter();
+  useSessionGuard();
   const { settings } = useBooth();
   const videoRef = useRef<HTMLVideoElement>(null);
   const camera = useCamera(videoRef);

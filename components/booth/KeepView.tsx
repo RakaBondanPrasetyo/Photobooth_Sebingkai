@@ -7,20 +7,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { primaryButton, primaryDisabled } from "@/components/ui/Button";
 import { filterOption, frameColorOption, layoutOption, POSES } from "@/lib/booth/options";
 import { canRetake, isComplete, retakesLeft } from "@/lib/booth/session";
-import { clearShots, getBooth, retakePose, useBooth } from "@/lib/booth/store";
+import { endSession, getBooth, retakePose, useBooth } from "@/lib/booth/store";
 import { composeGif, composePdf, composeStrip, downloadBlob, type StripInput, toBlob } from "@/lib/compose/draw";
 import { stripGeometry } from "@/lib/compose/layout";
 import { FooterBar, StageTop, StepHeader, StepSlide } from "./BoothChrome";
 import { useToday } from "./Controls";
 import { DownloadIcon } from "./icons";
+import { EmailStatus } from "./EmailStatus";
 import { useFilterCss } from "./StripPreview";
+import { useSessionGuard } from "./useSessionGuard";
+import { useStripDelivery } from "./useStripDelivery";
 
 type Format = "png" | "gif" | "pdf";
 
 /** Step 05 · Keep (Figma 27:905). Share link + Memory Wall toggle arrive in phase 5 (§4.7). */
 export function KeepView() {
   const router = useRouter();
-  const { settings, shots, retakes } = useBooth();
+  useSessionGuard();
+  const { settings, shots, retakes, version, restored } = useBooth();
   const date = useToday();
   const poses = layoutOption(settings.layout).poses;
   const complete = isComplete(shots, poses);
@@ -29,12 +33,17 @@ export function KeepView() {
   const filter = filterOption(settings.filter);
   const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity);
 
-  const [strip, setStrip] = useState<{ canvas: HTMLCanvasElement; url: string } | null>(null);
+  const [strip, setStrip] = useState<{ canvas: HTMLCanvasElement; url: string; version: number } | null>(null);
   const [gif, setGif] = useState<{ blob: Blob; url: string } | null>(null);
   const [format, setFormat] = useState<Format>("png");
   const [busy, setBusy] = useState(false);
   const [picker, setPicker] = useState(false);
   const closePicker = useCallback(() => setPicker(false), []);
+  const { delivery, retry, resend } = useStripDelivery(
+    // Only the strip composed from the current photos (a retake bumps the version).
+    complete && strip?.version === version ? strip.canvas : null,
+    version,
+  );
 
   useEffect(() => {
     if (!complete || !date) return;
@@ -50,7 +59,7 @@ export function KeepView() {
       date,
     };
     composeStrip(input).then((canvas) => {
-      if (!cancelled) setStrip({ canvas, url: canvas.toDataURL("image/png") });
+      if (!cancelled) setStrip({ canvas, url: canvas.toDataURL("image/png"), version });
     });
     composeGif(input).then((blob) => {
       if (cancelled) return;
@@ -61,7 +70,7 @@ export function KeepView() {
       cancelled = true;
       if (gifUrl) URL.revokeObjectURL(gifUrl);
     };
-  }, [complete, date, shots, poses, settings]);
+  }, [complete, date, shots, poses, settings, version]);
 
   async function download() {
     if (!strip) return;
@@ -77,7 +86,8 @@ export function KeepView() {
   }
 
   function startOver() {
-    clearShots();
+    // The next strip is a new session (and a new email).
+    endSession();
     router.push("/booth");
   }
 
@@ -150,11 +160,15 @@ export function KeepView() {
                 </p>
               </figure>
             </div>
+          ) : !restored ? (
+            <div className="flex flex-1 items-center justify-center" aria-busy="true">
+              <div className="aspect-[1/3] w-[min(150px,40vw)] animate-pulse bg-on-dark/10" />
+            </div>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-on-dark">
               <p className="font-display text-2xl italic md:text-[28px]">No strip in the dryer yet.</p>
               <p className="max-w-[340px] text-sm text-on-dark/70">
-                Photos stay on this device only until you download them, so a refresh clears them. Step back into the booth to shoot again.
+                We couldn&apos;t find the photos for this strip on this device. Step back into the booth to shoot again.
               </p>
               <Link href="/booth/enter" className={`${primaryButton} mt-2 px-6 py-3 text-sm tracking-[0.12em]`}>
                 ENTER THE BOOTH →
@@ -184,6 +198,7 @@ export function KeepView() {
             </li>
             <li className="rounded-full bg-paper-deep px-3 py-1.5">{layoutOption(settings.layout).grid} strip</li>
           </ul>
+          {complete && <EmailStatus email={settings.email} delivery={delivery} onRetry={retry} onResend={resend} />}
           <div className="flex flex-col gap-3">
             <p className="font-mono text-xs font-bold tracking-[0.14em]">DOWNLOAD AS</p>
             <div role="radiogroup" aria-label="Download format" className="grid grid-cols-3 gap-2">
