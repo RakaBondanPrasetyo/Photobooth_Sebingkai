@@ -39,6 +39,28 @@ npm run dev      # http://localhost:3000
 | `npm run typecheck` | Pemeriksaan TypeScript |
 | `npm test` | Unit test (Vitest) |
 
+### API: mock atau backend asli
+
+Frontend memanggil backend hanya lewat `lib/api` (kontrak: [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md)).
+
+| `NEXT_PUBLIC_API_MODE` | Perilaku |
+|---|---|
+| tidak diisi / `mock` | Mock di browser (data di `localStorage`), tanpa server |
+| `live` | Route Handler backend di `/api` |
+
+Contoh di `.env.local`: `NEXT_PUBLIC_API_MODE=live`.
+
+Untuk mencoba state error di mode mock (khusus `npm run dev`), tambahkan `?mock=<skenario>` ke URL mana pun. Skenario tetap aktif di tab itu sampai `?mock=off`:
+
+| Skenario | Yang terjadi |
+|---|---|
+| `slow` | Setiap panggilan ± 2,5 detik (state loading) |
+| `rate-limit` | Membuat sesi gagal (`429 RATE_LIMITED`) |
+| `expired` | Sesi tersimpan kedaluwarsa → kembali ke Step 01 |
+| `upload-fail` | Upload strip di Keep gagal |
+| `email-fail` | Email masuk antrean lalu gagal |
+| `offline` | Semua panggilan gagal seperti jaringan putus |
+
 ## Struktur folder
 
 ```
