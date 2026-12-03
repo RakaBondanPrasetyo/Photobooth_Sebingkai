@@ -1,0 +1,59 @@
+import { type Api, ApiError, ERROR_CODES } from "./api";
+import type { ApiErrorBody } from "./types";
+
+/** Live client for the backend's Route Handlers under `/api` (same origin, API_CONTRACT.md). */
+
+type Method = "GET" | "POST" | "PATCH";
+
+async function request<T>(method: Method, path: string, opts: { token?: string; body?: unknown } = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
+
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      method,
+      headers,
+      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      cache: "no-store",
+    });
+  } catch {
+    throw new ApiError(0, ERROR_CODES.network, "Can't reach the booth server. Check your connection and try again.");
+  }
+
+  if (res.status === 202 || res.status === 204) {
+    const text = await res.text();
+    return (text ? JSON.parse(text) : undefined) as T;
+  }
+  const data: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err = (data as ApiErrorBody | null)?.error;
+    throw new ApiError(res.status, err?.code ?? `HTTP_${res.status}`, err?.message ?? "Something went wrong. Please try again.");
+  }
+  return data as T;
+}
+
+const enc = encodeURIComponent;
+
+export const liveApi: Api = {
+  createSession: (body) => request("POST", "/sessions", { body }),
+  getSession: (id, token) => request("GET", `/sessions/${enc(id)}`, { token }),
+  updateSession: (id, token, body) => request("PATCH", `/sessions/${enc(id)}`, { token, body }),
+
+  createUploadUrl: (id, token, body) => request("POST", `/sessions/${enc(id)}/photos/upload-url`, { token, body }),
+  async uploadFile(uploadUrl, file) {
+    let res: Response;
+    try {
+      res = await fetch(uploadUrl, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
+    } catch {
+      throw new ApiError(0, ERROR_CODES.network, "Upload interrupted. Check your connection and try again.");
+    }
+    if (!res.ok) throw new ApiError(res.status, ERROR_CODES.uploadFailed, "We couldn't save your strip. Please try again.");
+  },
+  completeUpload: (id, token, photoId) =>
+    request("POST", `/sessions/${enc(id)}/photos/${enc(photoId)}/complete`, { token, body: {} }),
+
+  sendEmail: (id, token) => request("POST", `/sessions/${enc(id)}/email`, { token, body: {} }),
+  getEmailStatus: (id, token) => request("GET", `/sessions/${enc(id)}/email`, { token }),
+};

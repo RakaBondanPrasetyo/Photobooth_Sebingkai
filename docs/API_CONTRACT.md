@@ -1,6 +1,6 @@
 # API Contract — photo/booth (v1)
 
-> Status: **v1, 30 Nov 2026.** Keputusan utama sudah disepakati dengan rekan backend (lihat "Keputusan"). Detail endpoint masih bisa disesuaikan bersama sebelum fase 3.
+> Status: **v1, 30 Nov 2026.** Keputusan utama sudah disepakati dengan rekan backend (lihat "Keputusan"). Fase 3 frontend (2 Des 2026) memakai bagian 2 dan 4 lewat mock; ada 6 pertanyaan terbuka di bagian akhir yang perlu dijawab rekan backend.
 > Backend bebas memilih stack. Yang mengikat hanya bentuk HTTP di bawah ini.
 > Frontend memakai mock dengan bentuk yang sama (`lib/api/mock`) sampai endpoint asli siap.
 > Sumber kebutuhan: `docs/PRD.md`.
@@ -165,4 +165,14 @@ interface WallItem { id: string; imageUrl: string; caption: string; handle?: str
 - Login admin: cookie `HttpOnly`, `Secure`, `SameSite=Lax`, ± 8 jam; request yang mengubah data dicek header `Origin`. Token tidak disimpan di `localStorage`.
 
 ## Pertanyaan untuk rekan backend
-Belum ada pertanyaan terbuka.
+
+Diajukan frontend di fase 3 (2 Des 2026). Sampai dijawab, mock (`lib/api/mock`) memakai **asumsi** di kolom kanan. Kalau jawabannya berbeda, cukup mock dan satu-dua baris di `lib/booth` yang disesuaikan.
+
+| # | Pertanyaan | Asumsi frontend sementara |
+|---|---|---|
+| Q1 | Apa status awal sesi Free, dan kapan berubah? | Dibuat `draft`. Menjadi `completed` setelah upload `strip_png` di-`complete`. `PATCH` hanya bisa selama `draft`; setelah itu `409 SESSION_NOT_DRAFT` |
+| Q2 | Kalau pengguna me-retake satu pose di halaman Keep setelah email terkirim, strip baru di-upload lagi (`upload-url` → PUT → `complete`, sesi sudah `completed`). Apakah itu diizinkan, dan apakah `POST /email` berikutnya mengirim **strip terbaru**? | Ya, keduanya. Frontend tidak mengirim ulang otomatis; pengguna menekan "Send the new strip" |
+| Q3 | Kode error untuk rate limit Free per IP? | `429` dengan `code: "RATE_LIMITED"` |
+| Q4 | Upload ke `uploadUrl`: method dan header apa? | `PUT`, header `Content-Type` sama dengan `contentType` yang diminta, body = file mentah |
+| Q5 | Kode error saat sesi tidak ada / token salah / kedaluwarsa? | `404 SESSION_NOT_FOUND`, `401 UNAUTHORIZED`, `410 SESSION_EXPIRED`. Frontend memperlakukan ketiganya sebagai "mulai sesi baru" |
+| Q6 | Respons `GET /sessions/{id}/email` sebelum pernah ada `POST /email`? | `404` (`EMAIL_NOT_FOUND`) |
