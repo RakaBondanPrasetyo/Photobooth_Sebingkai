@@ -38,7 +38,7 @@ export const BOOTHS: BoothOption[] = [
     description: "Sharper shots, up to six poses and exclusive frames.",
     meta: "HD · UP TO 6 POSES",
     picked: "Premium booth · up to 6 poses",
-    next: { label: "NEXT: CUSTOMIZE", comingSoon: "Premium opens soon — try Free for now." },
+    next: { label: "NEXT: CUSTOMIZE", href: "/booth/customize" },
     tone: "bg-curtain-deep",
   },
   {
@@ -186,6 +186,9 @@ export const POSES = [
   { prompt: "Your silliest face", short: "silliest face" },
   { prompt: "Look away & laugh", short: "look away & laugh" },
   { prompt: "Heart hands", short: "heart hands" },
+  // 5–6: only for Premium frames with more slots (K11). Derived, not in Figma.
+  { prompt: "Strike a pose", short: "strike a pose" },
+  { prompt: "Wave goodbye", short: "wave goodbye" },
 ];
 
 export const COUNTDOWNS = [3, 5, 10] as const;
@@ -193,3 +196,6 @@ export type Countdown = (typeof COUNTDOWNS)[number];
 
 export const CAPTION_MAX = 30;
 export const MAX_RETAKES = 3;
+
+/** Prompt for pose `i` (any frame size). */
+export const posePrompt = (i: number) => POSES[Math.min(i, POSES.length - 1)];

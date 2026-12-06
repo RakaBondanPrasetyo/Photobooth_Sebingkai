@@ -16,6 +16,8 @@ import {
 export interface BoothSettings {
   booth: BoothId | null;
   frameColor: FrameColor;
+  /** Premium: the frame picked in the Frame Collection (decides layout, poses and look). */
+  frameId: string | null;
   filter: FilterId;
   filterIntensity: number;
   layout: LayoutId;
@@ -28,6 +30,7 @@ export interface BoothSettings {
 export const DEFAULT_SETTINGS: BoothSettings = {
   booth: null,
   frameColor: "curtain-red",
+  frameId: null,
   filter: "warm",
   filterIntensity: 100, // N1
   layout: "1x4",
@@ -57,6 +60,7 @@ export function sanitizeSettings(raw: unknown): BoothSettings {
   return {
     booth: pick<BoothId | null>(r.booth, [null, ...BOOTHS.map((b) => b.id)], DEFAULT_SETTINGS.booth),
     frameColor: pick(r.frameColor, FRAME_COLORS.map((c) => c.id), DEFAULT_SETTINGS.frameColor),
+    frameId: typeof r.frameId === "string" && /^[a-z0-9-]{1,64}$/.test(r.frameId) ? r.frameId : null,
     filter: pick(r.filter, FILTER_IDS, DEFAULT_SETTINGS.filter),
     filterIntensity: Number.isFinite(intensity) ? Math.round(Math.min(100, Math.max(0, intensity))) : 100,
     layout: pick(r.layout, LAYOUTS.map((l) => l.id), DEFAULT_SETTINGS.layout),

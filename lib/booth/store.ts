@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { clearLink, getLink } from "./link";
+import { clearOrder } from "./payment";
 import { clearSessionShots, deleteShot, loadShots, putShot } from "./photoStore";
 import { type BoothSettings, DEFAULT_SETTINGS, sanitizeSettings } from "./session";
 
@@ -190,6 +191,7 @@ export function endSession() {
   const link = getLink();
   if (link) clearSessionShots(link.id).catch(() => {});
   clearLink();
+  clearOrder();
   try {
     sessionStorage.removeItem(PROGRESS_KEY);
   } catch {
