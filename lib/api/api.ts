@@ -2,6 +2,8 @@ import type {
   CreateSessionBody,
   CreateSessionResponse,
   EmailStatus,
+  Frame,
+  Order,
   Session,
   UpdateSessionBody,
   UploadUrlBody,
@@ -13,6 +15,14 @@ import type {
  * talks to `/api`) and the mock (`mock/`); components only see this interface.
  */
 export interface Api {
+  /** Published frames (`GET /frames?tier=`). */
+  getFrames(query?: { tier?: "free" | "premium" }): Promise<{ frames: Frame[] }>;
+
+  /** Premium: a fresh dynamic QRIS for the session (`POST /sessions/{id}/orders`). */
+  createOrder(id: string, token: string): Promise<{ order: Order }>;
+  /** Polled every 3 s and on "I'VE PAID". Paid comes only from the backend's webhook. */
+  getOrder(orderId: string, token: string): Promise<{ order: Order }>;
+
   createSession(body: CreateSessionBody): Promise<CreateSessionResponse>;
   getSession(id: string, token: string): Promise<{ session: Session }>;
   updateSession(id: string, token: string, body: UpdateSessionBody): Promise<{ session: Session }>;
@@ -36,6 +46,7 @@ export const ERROR_CODES = {
   unauthorized: "UNAUTHORIZED",
   rateLimited: "RATE_LIMITED",
   uploadFailed: "UPLOAD_FAILED",
+  paymentRequired: "PAYMENT_REQUIRED",
 } as const;
 
 export class ApiError extends Error {

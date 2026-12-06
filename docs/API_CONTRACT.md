@@ -1,6 +1,6 @@
 # API Contract — photo/booth (v1)
 
-> Status: **v1, 30 Nov 2026.** Keputusan utama sudah disepakati dengan rekan backend (lihat "Keputusan"). Fase 3 frontend (2 Des 2026) memakai bagian 2 dan 4 lewat mock; ada 6 pertanyaan terbuka di bagian akhir yang perlu dijawab rekan backend.
+> Status: **v1, 30 Nov 2026.** Keputusan utama sudah disepakati dengan rekan backend (lihat "Keputusan"). Fase 3–4 frontend (2–3 Des 2026) memakai bagian 1–4 lewat mock; ada 11 pertanyaan terbuka (Q1–Q11) di bagian akhir yang perlu dijawab rekan backend.
 > Backend bebas memilih stack. Yang mengikat hanya bentuk HTTP di bawah ini.
 > Frontend memakai mock dengan bentuk yang sama (`lib/api/mock`) sampai endpoint asli siap.
 > Sumber kebutuhan: `docs/PRD.md`.
@@ -176,3 +176,13 @@ Diajukan frontend di fase 3 (2 Des 2026). Sampai dijawab, mock (`lib/api/mock`) 
 | Q4 | Upload ke `uploadUrl`: method dan header apa? | `PUT`, header `Content-Type` sama dengan `contentType` yang diminta, body = file mentah |
 | Q5 | Kode error saat sesi tidak ada / token salah / kedaluwarsa? | `404 SESSION_NOT_FOUND`, `401 UNAUTHORIZED`, `410 SESSION_EXPIRED`. Frontend memperlakukan ketiganya sebagai "mulai sesi baru" |
 | Q6 | Respons `GET /sessions/{id}/email` sebelum pernah ada `POST /email`? | `404` (`EMAIL_NOT_FOUND`) |
+
+Diajukan frontend di fase 4 (3 Des 2026), untuk Premium & QRIS:
+
+| # | Pertanyaan | Asumsi frontend sementara |
+|---|---|---|
+| Q7 | Bentuk respons `GET /frames?tier=premium`? | `{ frames: Frame[] }`, hanya yang `published`. `thumbnailUrl` boleh kosong sampai ada overlay art; frontend menggambar 6 frame awal sendiri berdasarkan `id` |
+| Q8 | `GET /orders/{orderId}` memakai auth apa? | `Authorization: Bearer <sessionToken>` sesi pemilik order |
+| Q9 | Sesi Premium dibuat dengan status apa, dan bolehkah `PATCH` (ganti frame/filter/caption) setelah bayar tapi sebelum strip jadi? | Dibuat `awaiting_payment`. `PATCH` boleh saat `awaiting_payment` dan `active`; harga sama untuk semua frame. Upload sebelum bayar → `402 PAYMENT_REQUIRED` |
+| Q10 | Kalau frame diganti setelah QR dibuat, apakah `itemLabel` order lama ikut berubah? | Tidak. Frontend membuat order baru (`POST /orders`) bila frame berbeda dari `itemLabel` |
+| Q11 | Kapan `GET /sessions/{id}/frames/{frameId}/overlay` siap dipakai? | Belum dipanggil di fase 4 karena belum ada overlay art; strip HD 1200×3600 digambar di browser. Dipakai di fase 8 begitu overlay asli ada |

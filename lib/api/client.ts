@@ -37,6 +37,10 @@ async function request<T>(method: Method, path: string, opts: { token?: string; 
 const enc = encodeURIComponent;
 
 export const liveApi: Api = {
+  getFrames: (query) => request("GET", `/frames${query?.tier ? `?tier=${enc(query.tier)}` : ""}`),
+  createOrder: (id, token) => request("POST", `/sessions/${enc(id)}/orders`, { token, body: {} }),
+  getOrder: (orderId, token) => request("GET", `/orders/${enc(orderId)}`, { token }),
+
   createSession: (body) => request("POST", "/sessions", { body }),
   getSession: (id, token) => request("GET", `/sessions/${enc(id)}`, { token }),
   updateSession: (id, token, body) => request("PATCH", `/sessions/${enc(id)}`, { token, body }),

@@ -12,7 +12,38 @@ export type FrameColor = "curtain-red" | "ink" | "cream" | "sage" | "mustard" | 
 /** Free: "1x4" | "2x2" | "1x3". Premium: whatever the frame defines. */
 export type Layout = string;
 
-export type SessionStatus = "draft" | "awaiting_payment" | "active" | "completed" | "expired";
+/** `GET /frames` (§1). Slots are in the 600×1800 base canvas; poses = slots (K11). */
+export interface Frame {
+  id: string;
+  name: string;
+  category: "classic" | "seasonal" | "celebration";
+  tag?: "best-seller" | "new";
+  tier: Tier;
+  layout: string;
+  slots: { x: number; y: number; w: number; h: number }[];
+  caption: { font: string; color: string; y: number } | null;
+  /** Low-res, public. */
+  thumbnailUrl: string;
+  description?: string;
+}
+
+/** `POST /sessions/{id}/orders`, `GET /orders/{orderId}` (§3). */
+export type OrderStatus = "pending" | "paid" | "expired" | "failed";
+
+export interface Order {
+  orderId: string;
+  sessionId: string;
+  amount: number;
+  status: OrderStatus;
+  /** Raw QRIS string; the frontend renders the QR itself (K27). */
+  qrisString: string;
+  merchantName: string;
+  nmid: string;
+  itemLabel: string;
+  expiresAt: string;
+}
+
+export type SessionStatus ="draft" | "awaiting_payment" | "active" | "completed" | "expired";
 
 export interface SessionSettings {
   frameId?: string;

@@ -11,6 +11,9 @@ export const SCENARIOS = {
   "upload-fail": "Uploading the strip fails",
   "email-fail": "The email is queued, then fails",
   offline: "Every call fails as if the network were down",
+  unpaid: "Premium: the QRIS is never paid",
+  "qris-expire": "Premium: the QRIS expires after ~20 s without payment",
+  "qris-fail": "Premium: the payment fails after ~6 s",
 } as const;
 
 export type Scenario = keyof typeof SCENARIOS;
