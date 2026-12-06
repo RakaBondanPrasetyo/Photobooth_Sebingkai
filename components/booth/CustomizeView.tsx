@@ -9,10 +9,10 @@ import { clampCaption, validateEmail } from "@/lib/booth/session";
 import { api, errorMessage } from "@/lib/api";
 import { saveFreeSession } from "@/lib/booth/remote";
 import { clearShots, getBooth, updateSettings, useBooth } from "@/lib/booth/store";
-import { stripGeometry } from "@/lib/compose/layout";
 import { FooterBar, GroupLabel, StageTop, StepHeader, StepSlide } from "./BoothChrome";
 import { ColorSwatches, FilterChips, IntensitySlider, Segmented, useToday } from "./Controls";
 import { StripPreview, useFilterCss } from "./StripPreview";
+import { freeDesign } from "@/lib/frames/design";
 
 /** Step 02 · Customize Free (Figma 21:154), with 8 filters + intensity (N1) and the privacy line (N4). */
 export function CustomizeView() {
@@ -25,15 +25,17 @@ export function CustomizeView() {
   const emailRef = useRef<HTMLInputElement>(null);
   const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity);
 
-  // Arriving here directly (or from Filter Lab) means the Free booth.
+  // Arriving here directly (or from Filter Lab) means the Free booth; Premium has its own view.
+  // Read the store itself: during hydration the hook still shows the server snapshot (booth: null).
   useEffect(() => {
-    if (settings.booth !== "free") updateSettings({ booth: "free" });
+    const booth = getBooth().settings.booth;
+    if (booth !== "free" && booth !== "premium") updateSettings({ booth: "free" });
   }, [settings.booth]);
 
   const layout = layoutOption(settings.layout);
   const color = frameColorOption(settings.frameColor);
   const filter = filterOption(settings.filter);
-  const g = stripGeometry(settings.layout);
+  const design = freeDesign(settings.layout, settings.frameColor);
 
   async function next() {
     if (saving) return;
@@ -82,20 +84,19 @@ export function CustomizeView() {
           className="flex flex-col items-center justify-between gap-4 rounded-md bg-ink p-4 shadow-[5px_5px_0_var(--color-ink)] md:p-5 lg:min-h-[478px]"
         >
           <div className="w-full">
-            <StageTop left="LIVE PREVIEW" right={`${layout.poses} POSES · ${g.inches.w}×${g.inches.h} IN`} />
+            <StageTop left="LIVE PREVIEW" right={`${layout.poses} POSES · ${design.inches.w}×${design.inches.h} IN`} />
           </div>
           <div className="grid flex-1 place-items-center py-2">
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.div
-                key={`${settings.layout}-${settings.frameColor}`}
+                key={design.key}
                 initial={{ opacity: 0, scale: 0.97 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.97 }}
                 transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
               >
                 <StripPreview
-                  layout={settings.layout}
-                  frameColor={settings.frameColor}
+                  design={design}
                   caption={settings.caption}
                   date={date}
                   filterCss={css}

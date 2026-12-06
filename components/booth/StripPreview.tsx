@@ -2,9 +2,8 @@
 
 import { motion } from "motion/react";
 import { useId } from "react";
-import { frameColorOption, type FrameColor, type LayoutId } from "@/lib/booth/options";
+import { dateText, MOTIF_PATHS, sprocketYs, type StripDesign } from "@/lib/frames/design";
 import { type FilterId, filterMatrix, toSvgValues } from "@/lib/filters/matrix";
-import { stripGeometry } from "@/lib/compose/layout";
 import { BoltIcon, POSE_ICONS } from "./icons";
 
 /**
@@ -33,13 +32,12 @@ export const PLACEHOLDER_PHOTO =
   "linear-gradient(160deg, color-mix(in srgb, var(--color-step-mustard) 55%, var(--color-cream)) 0%, color-mix(in srgb, var(--color-step-terracotta) 70%, var(--color-ink)) 100%)";
 
 /**
- * The strip in the DOM, laid out with the same geometry as the printed PNG (lib/compose/layout).
+ * The strip in the DOM, laid out with the same design as the printed PNG (lib/frames/design).
  * - preview: placeholder photos with icons (Customize).
  * - rail: real shots, the pose being shot marked "NOW", empty slots numbered (Capture).
  */
 export function StripPreview({
-  layout,
-  frameColor,
+  design: d,
   caption,
   date,
   filterCss,
@@ -48,8 +46,7 @@ export function StripPreview({
   variant = "preview",
   className = "",
 }: {
-  layout: LayoutId;
-  frameColor: FrameColor;
+  design: StripDesign;
   caption: string;
   date: string;
   filterCss: string;
@@ -58,25 +55,48 @@ export function StripPreview({
   variant?: "preview" | "rail";
   className?: string;
 }) {
-  const g = stripGeometry(layout);
-  const frame = frameColorOption(frameColor);
-  const cq = (px: number) => `${(px / g.width) * 100}cqw`;
+  const cq = (px: number) => `${(px / d.width) * 100}cqw`;
+  const box = (x: number, y: number, w: number, h: number) => ({
+    left: pct(x, d.width),
+    top: pct(y, d.height),
+    width: pct(w, d.width),
+    height: pct(h, d.height),
+  });
 
   return (
     <div
       className={`relative rounded-xs shadow-[0_10px_24px_rgb(0_0_0/0.4)] [container-type:inline-size] ${className}`}
       style={{
-        aspectRatio: `${g.width} / ${g.height}`,
-        background: frame.fill,
-        boxShadow: frame.edge ? `inset 0 0 0 1px ${frame.edge}, 0 10px 24px rgb(0 0 0 / 0.4)` : undefined,
+        aspectRatio: `${d.width} / ${d.height}`,
+        background: d.fill,
+        boxShadow: d.edge ? `inset 0 0 0 1px ${d.edge}, 0 10px 24px rgb(0 0 0 / 0.4)` : undefined,
       }}
       role="img"
-      aria-label={`${layout === "2x2" ? "Grid" : "Strip"} preview in ${frame.label}${caption ? `, caption “${caption}”` : ""}`}
+      aria-label={`${d.label} preview${caption ? `, caption “${caption}”` : ""}`}
     >
-      {g.slots.map((s, i) => {
+      {d.title && (
+        <p
+          className="absolute inset-x-0 text-center font-mono leading-none font-bold whitespace-nowrap"
+          style={{ top: pct(d.title.y, d.height), translate: "0 -82%", fontSize: cq(d.title.size), color: d.title.color }}
+        >
+          {d.title.text}
+        </p>
+      )}
+      {d.sprockets &&
+        sprocketYs(d.sprockets).flatMap((y) =>
+          d.sprockets!.xs.map((x) => (
+            <span
+              key={`${x}-${y}`}
+              aria-hidden
+              className="absolute"
+              style={{ ...box(x, y, d.sprockets!.w, d.sprockets!.h), background: d.sprockets!.color, borderRadius: cq(d.sprockets!.r) }}
+            />
+          )),
+        )}
+      {d.slots.map((s, i) => {
         const shot = shots?.[i];
         const Icon = POSE_ICONS[i % POSE_ICONS.length];
-        const style = { left: pct(s.x, g.width), top: pct(s.y, g.height), width: pct(s.w, g.width), height: pct(s.h, g.height) };
+        const style = box(s.x, s.y, s.w, s.h);
         if (shot) {
           return (
             <motion.img
@@ -98,7 +118,7 @@ export function StripPreview({
             <div
               key={i}
               className={`absolute grid place-items-center ${active ? "border-[1.5px] border-dashed border-step-mustard bg-ink text-step-terracotta" : ""}`}
-              style={{ ...style, background: active ? undefined : `color-mix(in srgb, ${frame.fill} 72%, var(--color-ink))` }}
+              style={{ ...style, background: active ? undefined : `color-mix(in srgb, ${d.fill} 72%, var(--color-ink))` }}
             >
               {active ? (
                 <span className="flex flex-col items-center gap-1 font-mono text-[9px] font-bold tracking-[0.16em] text-cream">
@@ -106,7 +126,7 @@ export function StripPreview({
                   NOW
                 </span>
               ) : (
-                <span className="font-display text-[22px] italic" style={{ color: frame.text, opacity: 0.55 }}>
+                <span className="font-display text-[22px] italic" style={{ color: d.caption.color, opacity: 0.55 }}>
                   {i + 1}
                 </span>
               )}
@@ -119,19 +139,34 @@ export function StripPreview({
           </div>
         );
       })}
+      {d.motif && (
+        <svg
+          aria-hidden
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke={d.motif.color}
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="absolute"
+          style={box(d.width / 2 - d.motif.size / 2, d.motif.y - d.motif.size / 2, d.motif.size, d.motif.size)}
+        >
+          <path d={MOTIF_PATHS[d.motif.motif]} />
+        </svg>
+      )}
       {caption && (
         <p
           className="absolute inset-x-[4%] truncate text-center font-display leading-none italic"
-          style={{ top: pct(g.caption.y, g.height), translate: "0 -82%", fontSize: cq(g.caption.size), color: frame.text }}
+          style={{ top: pct(d.caption.y, d.height), translate: "0 -82%", fontSize: cq(d.caption.size), color: d.caption.color }}
         >
           {caption}
         </p>
       )}
       <p
-        className="absolute inset-x-0 text-center font-mono leading-none"
-        style={{ top: pct(g.date.y, g.height), translate: "0 -82%", fontSize: cq(g.date.size), color: frame.text, opacity: 0.85 }}
+        className="absolute inset-x-0 text-center font-mono leading-none whitespace-nowrap"
+        style={{ top: pct(d.date.y, d.height), translate: "0 -82%", fontSize: cq(d.date.size), color: d.date.color, opacity: d.date.opacity }}
       >
-        {date}
+        {dateText(d, date)}
       </p>
     </div>
   );

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef } from "react";
-import { COUNTDOWNS, layoutOption } from "@/lib/booth/options";
+import { COUNTDOWNS } from "@/lib/booth/options";
 import { updateSettings, useBooth } from "@/lib/booth/store";
 import { classifyLight, LIGHT_COPY, lightBars } from "@/lib/camera/light";
 import { useCamera } from "@/lib/camera/useCamera";
@@ -14,6 +14,7 @@ import { Segmented, Toggle } from "./Controls";
 import { CameraIcon, FaceScanIcon, PersonIcon, SunIcon } from "./icons";
 import { useFilterCss } from "./StripPreview";
 import { useSessionGuard } from "./useSessionGuard";
+import { useBoothLook } from "./useStripDesign";
 
 type Check = { title: string; status: string; tone: "ok" | "warn" | "wait" | "guide"; Icon: typeof CameraIcon };
 
@@ -35,7 +36,7 @@ export function EnterView() {
   const luma = useLightCheck(videoRef, ready);
   const light = luma === null ? null : classifyLight(luma);
   const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity);
-  const poses = layoutOption(settings.layout).poses;
+  const { poses } = useBoothLook(settings);
 
   const checks: Check[] = [
     {

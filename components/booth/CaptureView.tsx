@@ -3,7 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { filterOption, frameColorOption, layoutOption, POSES } from "@/lib/booth/options";
+import { filterOption, posePrompt } from "@/lib/booth/options";
 import { canRetake, nextPose, retakesLeft } from "@/lib/booth/session";
 import { playShutter } from "@/lib/booth/shutter";
 import { retakePose, setShot, useBooth } from "@/lib/booth/store";
@@ -14,6 +14,7 @@ import { CameraError } from "./CameraError";
 import { useToday } from "./Controls";
 import { StripPreview, useFilterCss } from "./StripPreview";
 import { useSessionGuard } from "./useSessionGuard";
+import { useBoothLook } from "./useStripDesign";
 
 type Phase = "idle" | "counting" | "captured" | "done";
 
@@ -31,7 +32,8 @@ export function CaptureView() {
   const ready = camera.status === "ready" && restored;
   const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity);
 
-  const poses = layoutOption(settings.layout).poses;
+  const look = useBoothLook(settings);
+  const { poses } = look;
   const pose = nextPose(shots, poses);
   const [phase, setPhase] = useState<Phase>("idle");
   const [count, setCount] = useState<number>(settings.countdown);
@@ -86,9 +88,8 @@ export function CaptureView() {
     setPhase("idle");
   }
 
-  const color = frameColorOption(settings.frameColor);
   const filter = filterOption(settings.filter);
-  const prompt = pose >= 0 ? POSES[pose] : null;
+  const prompt = pose >= 0 ? posePrompt(pose) : null;
   const filled = shots.slice(0, poses).filter(Boolean).length;
 
   return (
@@ -128,7 +129,7 @@ export function CaptureView() {
             <StageTop
               left={done ? `DONE · ${poses} / ${poses}` : `REC · POSE ${Math.max(pose, 0) + 1} / ${poses}`}
               dot={done ? "bg-step-sage" : "animate-pulse bg-curtain-red"}
-              right={`${filter.label.toUpperCase()} · ${color.label.toUpperCase()} · ${layoutOption(settings.layout).grid.replace(/ /g, "")}`}
+              right={`${filter.label.toUpperCase()} · ${look.lookLabel.toUpperCase()} · ${look.grid.replace(/ /g, "")}`}
             />
           }
           bottom={
@@ -209,27 +210,28 @@ export function CaptureView() {
               {filled} / {poses}
             </p>
           </div>
+          {look.design && (
           <StripPreview
             variant="rail"
-            layout={settings.layout}
-            frameColor={settings.frameColor}
+            design={look.design}
             caption={settings.caption}
             date={date}
             filterCss={css}
             shots={shots.map((s) => s?.url ?? null)}
             activeIndex={done ? -1 : pose}
-            className={settings.layout === "2x2" ? "w-[150px] lg:w-full" : "w-[110px] lg:w-[128px]"}
+            className={!look.premium && settings.layout === "2x2" ? "w-[150px] lg:w-full" : "w-[110px] lg:w-[128px]"}
           />
+          )}
           {!done && pose >= 0 && (
             <div className="w-full">
               {pose + 1 < poses && (
                 <p className="text-sm font-medium">
-                  Next: {pose + 2} · {POSES[pose + 1].prompt}
+                  Next: {pose + 2} · {posePrompt(pose + 1).prompt}
                 </p>
               )}
               {pose + 2 < poses && (
                 <p className="text-[13px] text-muted">
-                  Then: {pose + 3} · {POSES[pose + 2].prompt}
+                  Then: {pose + 3} · {posePrompt(pose + 2).prompt}
                 </p>
               )}
             </div>

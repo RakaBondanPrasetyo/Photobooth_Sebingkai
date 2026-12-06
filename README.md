@@ -60,6 +60,11 @@ Untuk mencoba state error di mode mock (khusus `npm run dev`), tambahkan `?mock=
 | `upload-fail` | Upload strip di Keep gagal |
 | `email-fail` | Email masuk antrean lalu gagal |
 | `offline` | Semua panggilan gagal seperti jaringan putus |
+| `unpaid` | Premium: QRIS tidak pernah dibayar |
+| `qris-expire` | Premium: QRIS kedaluwarsa setelah ± 20 detik |
+| `qris-fail` | Premium: pembayaran gagal setelah ± 6 detik |
+
+Tanpa skenario, QRIS di mode mock otomatis dianggap **dibayar ± 8 detik** setelah pop-up muncul, seolah-olah sudah di-scan.
 
 ## Struktur folder
 

@@ -16,7 +16,8 @@ export function useSessionGuard() {
     let cancelled = false;
     checkSession(api).then((result) => {
       if (cancelled) return;
-      if (result === "missing") router.replace("/booth/customize");
+      // No session yet, or a Premium one still waiting for its QRIS: back to Customize.
+      if (result === "missing" || result === "unpaid") router.replace("/booth/customize");
       if (result === "gone") {
         endSession();
         router.replace("/booth?expired=1");

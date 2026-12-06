@@ -5,11 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { primaryButton, primaryDisabled } from "@/components/ui/Button";
-import { filterOption, frameColorOption, layoutOption, POSES } from "@/lib/booth/options";
+import { filterOption, posePrompt } from "@/lib/booth/options";
 import { canRetake, isComplete, retakesLeft } from "@/lib/booth/session";
 import { endSession, getBooth, retakePose, useBooth } from "@/lib/booth/store";
 import { composeGif, composePdf, composeStrip, downloadBlob, type StripInput, toBlob } from "@/lib/compose/draw";
-import { stripGeometry } from "@/lib/compose/layout";
 import { FooterBar, StageTop, StepHeader, StepSlide } from "./BoothChrome";
 import { useToday } from "./Controls";
 import { DownloadIcon } from "./icons";
@@ -17,6 +16,7 @@ import { EmailStatus } from "./EmailStatus";
 import { useFilterCss } from "./StripPreview";
 import { useSessionGuard } from "./useSessionGuard";
 import { useStripDelivery } from "./useStripDelivery";
+import { useBoothLook } from "./useStripDesign";
 
 type Format = "png" | "gif" | "pdf";
 
@@ -26,10 +26,11 @@ export function KeepView() {
   useSessionGuard();
   const { settings, shots, retakes, version, restored } = useBooth();
   const date = useToday();
-  const poses = layoutOption(settings.layout).poses;
+  const look = useBoothLook(settings);
+  const { poses, design: g } = look;
   const complete = isComplete(shots, poses);
-  const g = stripGeometry(settings.layout);
-  const color = frameColorOption(settings.frameColor);
+  // Premium is printed in HD: 1200×3600 (K6).
+  const scale = look.premium ? 2 : 1;
   const filter = filterOption(settings.filter);
   const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity);
 
@@ -46,19 +47,18 @@ export function KeepView() {
   );
 
   useEffect(() => {
-    if (!complete || !date) return;
+    if (!complete || !date || !g) return;
     let cancelled = false;
     let gifUrl: string | null = null;
     const input: StripInput = {
       shots: shots.slice(0, poses).map((s) => s!.canvas),
-      layout: settings.layout,
-      frameColor: settings.frameColor,
+      design: g,
       filter: settings.filter,
       filterIntensity: settings.filterIntensity,
       caption: settings.caption,
       date,
     };
-    composeStrip(input).then((canvas) => {
+    composeStrip(input, scale).then((canvas) => {
       if (!cancelled) setStrip({ canvas, url: canvas.toDataURL("image/png"), version });
     });
     composeGif(input).then((blob) => {
@@ -70,7 +70,7 @@ export function KeepView() {
       cancelled = true;
       if (gifUrl) URL.revokeObjectURL(gifUrl);
     };
-  }, [complete, date, shots, poses, settings, version]);
+  }, [complete, date, shots, poses, settings, version, g, scale]);
 
   async function download() {
     if (!strip) return;
@@ -79,7 +79,7 @@ export function KeepView() {
       const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
       if (format === "png") downloadBlob(await toBlob(strip.canvas), `photobooth-strip-${stamp}.png`);
       if (format === "gif" && gif) downloadBlob(gif.blob, `photobooth-poses-${stamp}.gif`);
-      if (format === "pdf") downloadBlob(await composePdf(strip.canvas, g.inches), `photobooth-strip-${stamp}.pdf`);
+      if (format === "pdf") downloadBlob(await composePdf(strip.canvas, g!.inches), `photobooth-strip-${stamp}.pdf`);
     } finally {
       setBusy(false);
     }
@@ -92,9 +92,9 @@ export function KeepView() {
   }
 
   const formats: { id: Format; title: string; sub: string }[] = [
-    { id: "png", title: "Strip", sub: `PNG · ${g.inches.w}×${g.inches.h} in` },
+    { id: "png", title: "Strip", sub: `PNG${look.premium ? " HD" : ""} · ${g?.inches.w ?? 2}×${g?.inches.h ?? 6} in` },
     { id: "gif", title: "Animated", sub: "GIF · loop" },
-    { id: "pdf", title: "Print-ready", sub: "PDF · 300 dpi" },
+    { id: "pdf", title: "Print-ready", sub: `PDF · ${look.premium ? "600" : "300"} dpi` },
   ];
   const buttonLabel = { png: "DOWNLOAD STRIP", gif: "DOWNLOAD GIF", pdf: "DOWNLOAD PDF" }[format];
 
@@ -122,20 +122,20 @@ export function KeepView() {
           <StageTop
             left={complete ? "DEVELOPED" : "NOT DEVELOPED"}
             dot={complete ? "bg-step-sage" : "bg-silver-deep"}
-            right={`${poses} SHOTS · ${g.inches.w}×${g.inches.h} IN · 300 DPI`}
+            right={`${poses} SHOTS · ${g?.inches.w ?? 2}×${g?.inches.h ?? 6} IN · ${look.premium ? "600" : "300"} DPI`}
           />
           {complete ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-8 sm:flex-row sm:gap-12">
-              <div className={`${settings.layout === "2x2" ? "w-[min(260px,62vw)]" : "w-[min(150px,40vw)]"} -rotate-3`}>
+              <div className={`${!look.premium && settings.layout === "2x2" ? "w-[min(260px,62vw)]" : "w-[min(150px,40vw)]"} -rotate-3`}>
                 {strip ? (
                   // eslint-disable-next-line @next/next/no-img-element -- local data URL from canvas
                   <img
                     src={strip.url}
-                    alt={`Your ${poses}-pose strip in ${color.label}${settings.caption ? `: ${settings.caption}` : ""}`}
+                    alt={`Your ${poses}-pose strip, ${look.lookLabel}${settings.caption ? `: ${settings.caption}` : ""}`}
                     className="animate-develop w-full shadow-[0_14px_30px_rgb(0_0_0/0.5)]"
                   />
                 ) : (
-                  <div className="aspect-[1/3] w-full animate-pulse bg-on-dark/10" style={{ aspectRatio: `${g.width}/${g.height}` }} />
+                  <div className="aspect-[1/3] w-full animate-pulse bg-on-dark/10" style={{ aspectRatio: g ? `${g.width}/${g.height}` : "1/3" }} />
                 )}
               </div>
               <figure className="flex flex-col items-center gap-3">
@@ -187,16 +187,16 @@ export function KeepView() {
             <h2 className="mt-1 font-display text-[32px] leading-tight italic md:text-[36px]">Developed &amp; dried.</h2>
           </div>
           <ul className="flex flex-wrap gap-2 text-xs font-medium">
-            <li className="rounded-full bg-paper-deep px-3 py-1.5">Free booth</li>
+            <li className="rounded-full bg-paper-deep px-3 py-1.5">{look.premium ? "Premium booth · HD" : "Free booth"}</li>
             <li className="flex items-center gap-1.5 rounded-full bg-paper-deep px-3 py-1.5">
-              <span aria-hidden className="size-2.5 rounded-full ring-1 ring-line" style={{ background: color.fill }} />
-              {color.label}
+              <span aria-hidden className="size-2.5 rounded-full ring-1 ring-line" style={{ background: g?.fill }} />
+              {look.lookLabel}
             </li>
             <li className="flex items-center gap-1.5 rounded-full bg-paper-deep px-3 py-1.5">
               <span aria-hidden className="size-2.5 rounded-full" style={{ background: filter.dot }} />
               {filter.label}
             </li>
-            <li className="rounded-full bg-paper-deep px-3 py-1.5">{layoutOption(settings.layout).grid} strip</li>
+            <li className="rounded-full bg-paper-deep px-3 py-1.5">{look.grid} strip</li>
           </ul>
           {complete && <EmailStatus email={settings.email} delivery={delivery} onRetry={retry} onResend={resend} />}
           <div className="flex flex-col gap-3">
@@ -236,7 +236,7 @@ export function KeepView() {
       <FooterBar
         step={5}
         summaryLabel="YOUR STRIP"
-        summary={`${poses} poses · ${color.label} · ${filter.label}`}
+        summary={`${poses} poses · ${look.lookLabel} · ${filter.label}`}
         back={{ label: "↺  Retake a pose", onClick: () => setPicker(true), disabled: !complete }}
         next={{
           label: (
@@ -334,7 +334,7 @@ function RetakePicker({
                     />
                   )}
                   <span className="text-[13px] font-medium">
-                    {i + 1} · {POSES[i].prompt}
+                    {i + 1} · {posePrompt(i).prompt}
                   </span>
                   <span className={`font-mono text-[10px] ${left ? "text-muted" : "text-curtain-red"}`}>
                     {left ? `${left} RETAKE${left > 1 ? "S" : ""} LEFT` : "NO RETAKES LEFT"}
