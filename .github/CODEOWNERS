@@ -6,5 +6,5 @@
 
 # Backend: ganti @USERNAME-BACKEND dengan username GitHub rekan backend,
 # lalu hapus tanda # di dua baris berikut.
-# /app/api/             @USERNAME-BACKEND
-# /lib/server/          @USERNAME-BACKEND
+/app/api/             @fadhilaulinnuha220705
+/lib/server/          @fadhilaulinnuha220705
