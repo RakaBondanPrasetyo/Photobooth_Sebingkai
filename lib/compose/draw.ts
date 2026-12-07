@@ -1,7 +1,7 @@
 "use client";
 
 import { applyMatrix, type FilterId, filterMatrix } from "@/lib/filters/matrix";
-import { dateText, MOTIF_PATHS, sprocketYs, type StripDesign } from "@/lib/frames/design";
+import { dateText, fitCaptionSize, MOTIF_PATHS, sprocketYs, type StripDesign } from "@/lib/frames/design";
 import { coverCrop } from "./layout";
 
 /** `var(--color-x)` → the computed color, so canvas paints the same token as CSS. */
@@ -14,6 +14,19 @@ export function resolveColor(value: string): string {
 function fontFamily(variable: string, fallback: string) {
   const v = getComputedStyle(document.documentElement).getPropertyValue(variable).trim();
   return v ? `${v}, ${fallback}` : fallback;
+}
+
+let measureCtx: CanvasRenderingContext2D | null = null;
+
+/** Width of `text` in the caption font (Fraunces italic) at a given size, for fitCaptionSize. */
+export function captionMeasurer(text: string): (px: number) => number {
+  measureCtx ??= document.createElement("canvas").getContext("2d");
+  const serif = fontFamily("--font-fraunces", "Georgia, serif");
+  return (px) => {
+    if (!measureCtx) return text.length * px * 0.5;
+    measureCtx.font = `italic ${px}px ${serif}`;
+    return measureCtx.measureText(text).width;
+  };
 }
 
 function canvas(w: number, h: number) {
@@ -109,10 +122,11 @@ export async function composeStrip(input: StripInput, scale = 1): Promise<HTMLCa
     ctx.stroke(new Path2D(MOTIF_PATHS[m.motif]));
     ctx.restore();
   }
-  if (input.caption.trim()) {
+  const caption = input.caption.trim();
+  if (caption) {
     ctx.fillStyle = resolveColor(d.caption.color);
-    ctx.font = `italic ${d.caption.size}px ${serif}`;
-    ctx.fillText(input.caption.trim(), d.width / 2, d.caption.y, d.width - 60);
+    ctx.font = `italic ${fitCaptionSize(d, captionMeasurer(caption))}px ${serif}`;
+    ctx.fillText(caption, d.width / 2, d.caption.y, d.width - 60);
   }
   ctx.fillStyle = resolveColor(d.date.color);
   ctx.font = `${d.date.size}px ${mono}`;
@@ -127,23 +141,60 @@ export const toBlob = (c: HTMLCanvasElement, type = "image/png", quality?: numbe
     c.toBlob((b) => (b ? resolve(b) : reject(new Error("Canvas export failed"))), type, quality),
   );
 
-/** Looping GIF of the poses, each framed in the strip color (Keep: "all 4 poses, looping"). */
-export async function composeGif(input: StripInput): Promise<Blob> {
+/** GIF size relative to the strip: half, so the "live" strip stays light (300×900 for 1×4). */
+export const GIF_SCALE = 0.5;
+/** Each live frame, and how long the strip rests on the real photos in between. */
+const LIVE_FRAME_MS = 100;
+const LIVE_REST_MS = 900;
+
+function loadCanvas(url: string): Promise<HTMLCanvasElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = canvas(img.naturalWidth, img.naturalHeight);
+      c.getContext("2d")!.drawImage(img, 0, 0);
+      resolve(c);
+    };
+    img.onerror = () => reject(new Error("Clip frame is unreadable"));
+    img.src = url;
+  });
+}
+
+/**
+ * "Live" strip GIF (owner request, 7 Dec 2026): the same frame and layout as the
+ * strip (1×4, 2×2 or the Premium frame), and every slot plays its own short clip
+ * from around the flash, forward then back, like an iPhone Live Photo. It rests
+ * on the real photos once per loop. Slots without a clip (e.g. older shots) stay still.
+ */
+export async function composeGif(input: StripInput & { clips?: (string[] | undefined)[] }): Promise<Blob> {
   const { GIFEncoder, quantize, applyPalette } = await import("gifenc");
-  const W = 480;
-  const H = 360;
-  const border = 18;
-  const frameFill = resolveColor(input.design.fill);
-  const c = canvas(W, H);
-  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  const { pingPong } = await import("@/lib/camera/clip");
+  const slots = await Promise.all(
+    input.shots.map(async (shot, i) => {
+      const urls = input.clips?.[i];
+      if (!urls?.length) return [shot];
+      const frames = await Promise.all(urls.map((u) => loadCanvas(u).catch(() => null)));
+      const ok = frames.filter((c): c is HTMLCanvasElement => !!c);
+      return ok.length ? ok : [shot];
+    }),
+  );
+  const longest = Math.max(1, ...slots.map((f) => f.length));
+  const pick = (frames: HTMLCanvasElement[], t: number) =>
+    frames[longest > 1 ? Math.round((t * (frames.length - 1)) / (longest - 1)) : 0];
+
   const gif = GIFEncoder();
-  for (const shot of input.shots) {
-    ctx.fillStyle = frameFill;
-    ctx.fillRect(0, 0, W, H);
-    drawFiltered(ctx, shot, { x: border, y: border, w: W - border * 2, h: H - border * 2 }, input.filter, input.filterIntensity);
-    const { data } = ctx.getImageData(0, 0, W, H);
+  const write = (c: HTMLCanvasElement, delay: number) => {
+    const { data } = c.getContext("2d")!.getImageData(0, 0, c.width, c.height);
     const palette = quantize(data, 256);
-    gif.writeFrame(applyPalette(data, palette), W, H, { palette, delay: 700 });
+    gif.writeFrame(applyPalette(data, palette), c.width, c.height, { palette, delay });
+  };
+
+  // Rest on the photos as printed, then play the clips.
+  write(await composeStrip(input, GIF_SCALE), LIVE_REST_MS);
+  if (longest > 1) {
+    for (const t of pingPong(longest)) {
+      write(await composeStrip({ ...input, shots: slots.map((f) => pick(f, t)) }, GIF_SCALE), LIVE_FRAME_MS);
+    }
   }
   gif.finish();
   return new Blob([gif.bytes()], { type: "image/gif" });

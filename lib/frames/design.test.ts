@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MOCK_FRAMES } from "@/lib/api/mock/frames";
 import { frameSchema } from "./schema";
-import { dateText, freeDesign, premiumDesign, sprocketYs } from "./design";
+import { dateText, fitCaptionSize, freeDesign, premiumDesign, sprocketYs } from "./design";
 
 const retro = MOCK_FRAMES.find((f) => f.id === "retro-film")!;
 
@@ -55,5 +55,21 @@ describe("strip designs", () => {
     const d = premiumDesign({ ...retro, id: "new-admin-frame" });
     expect(d.slots).toHaveLength(4);
     expect(d.motif).toBeUndefined();
+  });
+});
+
+describe("fitCaptionSize", () => {
+  const d = freeDesign("1x4", "ink");
+  // A stand-in font: every character is half an em wide.
+  const measure = (text: string) => (px: number) => text.length * px * 0.5;
+
+  it("keeps the design size when the caption fits", () => {
+    expect(fitCaptionSize(d, measure("dua kota"))).toBe(d.caption.size);
+  });
+  it("shrinks a long caption so it stays inside the strip", () => {
+    const text = "x".repeat(30);
+    const size = fitCaptionSize(d, measure(text));
+    expect(size).toBeLessThan(d.caption.size);
+    expect(measure(text)(size)).toBeLessThanOrEqual(d.width - 60);
   });
 });

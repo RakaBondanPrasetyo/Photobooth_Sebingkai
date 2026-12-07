@@ -113,3 +113,18 @@ export const MOTIF_PATHS: Record<FrameMotif, string> = {
   heart: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z",
   camera: "M4 8h3l2-3h6l2 3h3v11H4zM15.5 13a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0z",
 };
+
+/** Space kept free on each side of the caption, in base px. */
+export const CAPTION_SIDE = 30;
+
+/**
+ * Caption font size that fits the strip width (owner report, 7 Dec 2026: long
+ * captions ran off the side). `measure(px)` = text width at that size. Never
+ * below half the design size; 30 characters always fit well above that.
+ */
+export function fitCaptionSize(d: StripDesign, measure: (px: number) => number): number {
+  const room = d.width - CAPTION_SIDE * 2;
+  const width = measure(d.caption.size);
+  if (width <= room) return d.caption.size;
+  return Math.max(d.caption.size / 2, Math.floor((d.caption.size * room) / width));
+}

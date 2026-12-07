@@ -18,6 +18,8 @@ export interface Shot {
   canvas: HTMLCanvasElement;
   /** JPEG data URL of `canvas` for <img>. */
   url: string;
+  /** Small frames from ~0.8 s before to ~0.6 s after the flash: the "live" part of the GIF. */
+  clip?: string[];
 }
 
 export interface BoothState {
@@ -77,7 +79,7 @@ function load(): BoothState {
   return { settings, shots: [], retakes: [], version: 0, restored: false };
 }
 
-function imageToShot(url: string): Promise<Shot> {
+function imageToShot(url: string, clip?: string[]): Promise<Shot> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
@@ -85,7 +87,7 @@ function imageToShot(url: string): Promise<Shot> {
       canvas.width = img.naturalWidth;
       canvas.height = img.naturalHeight;
       canvas.getContext("2d")!.drawImage(img, 0, 0);
-      resolve({ canvas, url });
+      resolve({ canvas, url, clip });
     };
     img.onerror = () => reject(new Error("Saved shot is unreadable"));
     img.src = url;
@@ -105,7 +107,7 @@ async function restoreShots() {
     ]);
     const progress = link ? readProgress(link.id) : null;
     if (link && progress) {
-      shots = await Promise.all(Array.from(urls, (u) => (u ? imageToShot(u).catch(() => null) : null)));
+      shots = await Promise.all(Array.from(urls, (u) => (u ? imageToShot(u.url, u.clip).catch(() => null) : null)));
       retakes = progress.retakes;
       version = progress.version;
     }
@@ -161,7 +163,19 @@ export function setShot(pose: number, shot: Shot) {
   const shots = [...s.shots];
   shots[pose] = shot;
   set({ ...s, shots, version: s.version + 1 });
-  persist((id) => putShot(id, pose, shot.url));
+  persist((id) => putShot(id, pose, shot.url, shot.clip));
+}
+
+/** The live clip arrives a moment after the photo. It doesn't change the PNG, so no new version. */
+export function setShotClip(pose: number, clip: string[], forUrl?: string) {
+  const s = current();
+  const shot = s.shots[pose];
+  // The pose may have been retaken meanwhile: the clip belongs to the old photo.
+  if (!shot || (forUrl && shot.url !== forUrl)) return;
+  const shots = [...s.shots];
+  shots[pose] = { ...shot, clip };
+  set({ ...s, shots });
+  persist((id) => putShot(id, pose, shot.url, clip));
 }
 
 /** Clears a pose so it is shot again, and counts the retake. */

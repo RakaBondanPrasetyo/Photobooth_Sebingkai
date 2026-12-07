@@ -10,6 +10,8 @@ import {
   LAYOUTS,
   type LayoutId,
   MAX_RETAKES,
+  SHUTTER_MODES,
+  type ShutterMode,
 } from "./options";
 
 /** Everything the person picks before the flash. Shapes follow `Session.settings` in docs/API_CONTRACT.md. */
@@ -25,6 +27,7 @@ export interface BoothSettings {
   email: string;
   countdown: Countdown;
   shutterSound: boolean;
+  shutterMode: ShutterMode;
 }
 
 export const DEFAULT_SETTINGS: BoothSettings = {
@@ -38,6 +41,7 @@ export const DEFAULT_SETTINGS: BoothSettings = {
   email: "",
   countdown: 3,
   shutterSound: true,
+  shutterMode: "manual",
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -68,6 +72,7 @@ export function sanitizeSettings(raw: unknown): BoothSettings {
     email: typeof r.email === "string" ? r.email.slice(0, 254) : "",
     countdown: pick(r.countdown, COUNTDOWNS, DEFAULT_SETTINGS.countdown),
     shutterSound: typeof r.shutterSound === "boolean" ? r.shutterSound : true,
+    shutterMode: pick(r.shutterMode, SHUTTER_MODES.map((m) => m.id), DEFAULT_SETTINGS.shutterMode),
   };
 }
 

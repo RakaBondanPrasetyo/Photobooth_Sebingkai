@@ -1,18 +1,19 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { primaryButton, primaryDisabled } from "@/components/ui/Button";
-import { filterOption, posePrompt } from "@/lib/booth/options";
-import { canRetake, isComplete, retakesLeft } from "@/lib/booth/session";
-import { endSession, getBooth, retakePose, useBooth } from "@/lib/booth/store";
+import { filterOption } from "@/lib/booth/options";
+import { isComplete } from "@/lib/booth/session";
+import { endSession, retakePose, useBooth } from "@/lib/booth/store";
 import { composeGif, composePdf, composeStrip, downloadBlob, type StripInput, toBlob } from "@/lib/compose/draw";
 import { FooterBar, StageTop, StepHeader, StepSlide } from "./BoothChrome";
 import { useToday } from "./Controls";
 import { DownloadIcon } from "./icons";
 import { EmailStatus } from "./EmailStatus";
+import { RetakePicker } from "./RetakePicker";
 import { useFilterCss } from "./StripPreview";
 import { useSessionGuard } from "./useSessionGuard";
 import { useStripDelivery } from "./useStripDelivery";
@@ -61,7 +62,7 @@ export function KeepView() {
     composeStrip(input, scale).then((canvas) => {
       if (!cancelled) setStrip({ canvas, url: canvas.toDataURL("image/png"), version });
     });
-    composeGif(input).then((blob) => {
+    composeGif({ ...input, clips: shots.slice(0, poses).map((s) => s?.clip) }).then((blob) => {
       if (cancelled) return;
       gifUrl = URL.createObjectURL(blob);
       setGif({ blob, url: gifUrl });
@@ -78,7 +79,7 @@ export function KeepView() {
     try {
       const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
       if (format === "png") downloadBlob(await toBlob(strip.canvas), `photobooth-strip-${stamp}.png`);
-      if (format === "gif" && gif) downloadBlob(gif.blob, `photobooth-poses-${stamp}.gif`);
+      if (format === "gif" && gif) downloadBlob(gif.blob, `photobooth-live-${stamp}.gif`);
       if (format === "pdf") downloadBlob(await composePdf(strip.canvas, g!.inches), `photobooth-strip-${stamp}.pdf`);
     } finally {
       setBusy(false);
@@ -93,7 +94,7 @@ export function KeepView() {
 
   const formats: { id: Format; title: string; sub: string }[] = [
     { id: "png", title: "Strip", sub: `PNG${look.premium ? " HD" : ""} · ${g?.inches.w ?? 2}×${g?.inches.h ?? 6} in` },
-    { id: "gif", title: "Animated", sub: "GIF · loop" },
+    { id: "gif", title: "Live strip", sub: "GIF · live" },
     { id: "pdf", title: "Print-ready", sub: `PDF · ${look.premium ? "600" : "300"} dpi` },
   ];
   const buttonLabel = { png: "DOWNLOAD STRIP", gif: "DOWNLOAD GIF", pdf: "DOWNLOAD PDF" }[format];
@@ -138,26 +139,27 @@ export function KeepView() {
                   <div className="aspect-[1/3] w-full animate-pulse bg-on-dark/10" style={{ aspectRatio: g ? `${g.width}/${g.height}` : "1/3" }} />
                 )}
               </div>
+              {/* Live strip GIF: same frame as the strip, every photo moves (owner request, 7 Dec 2026). */}
               <figure className="flex flex-col items-center gap-3">
-                <div className="w-[min(240px,64vw)] rotate-3 bg-cream p-3 pb-4 shadow-[0_14px_30px_rgb(0_0_0/0.5)]">
-                  <div className="relative aspect-[4/3] overflow-hidden bg-paper-deep">
-                    {gif ? (
-                      // eslint-disable-next-line @next/next/no-img-element -- local blob URL
-                      <img src={gif.url} alt="Your poses as a looping GIF" className="size-full object-cover" />
-                    ) : (
-                      <div className="size-full animate-pulse" />
-                    )}
-                    <span className="absolute right-2 bottom-2 rounded-xs bg-ink px-1.5 py-0.5 font-mono text-[10px] font-bold text-cream">
-                      GIF
+                <div className={`${!look.premium && settings.layout === "2x2" ? "w-[min(260px,62vw)]" : "w-[min(150px,40vw)]"} relative rotate-3`}>
+                  {gif ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- local blob URL
+                    <img src={gif.url} alt={`Your ${poses} poses as a live strip`} className="w-full shadow-[0_14px_30px_rgb(0_0_0/0.5)]" />
+                  ) : (
+                    <div className="w-full animate-pulse bg-on-dark/10" style={{ aspectRatio: g ? `${g.width}/${g.height}` : "1/3" }} />
+                  )}
+                  <span className="absolute top-2 left-2 flex items-center gap-1 rounded-full bg-ink/75 px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.12em] text-cream">
+                    <span aria-hidden className="grid size-2.5 place-items-center rounded-full border border-cream">
+                      <span className="size-1 rounded-full bg-cream" />
                     </span>
-                  </div>
-                  <figcaption className="mt-2 font-hand text-xl text-ink">all {poses} poses, looping</figcaption>
+                    LIVE
+                  </span>
                 </div>
-                <p className="text-center font-display text-[15px] leading-5 text-step-mustard italic">
-                  bonus: your poses
+                <figcaption className="text-center font-display text-[15px] leading-5 text-step-mustard italic">
+                  bonus: your strip,
                   <br />
-                  as a tiny movie ↑
-                </p>
+                  but alive ↑
+                </figcaption>
               </figure>
             </div>
           ) : !restored ? (
@@ -262,92 +264,5 @@ export function KeepView() {
         )}
       </AnimatePresence>
     </StepSlide>
-  );
-}
-
-function RetakePicker({
-  poses,
-  retakes,
-  filterCss,
-  onPick,
-  onClose,
-}: {
-  poses: number;
-  retakes: number[];
-  filterCss: string;
-  onPick: (pose: number) => void;
-  onClose: () => void;
-}) {
-  const panel = useRef<HTMLDivElement>(null);
-  const shots = getBooth().shots;
-
-  useEffect(() => {
-    panel.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  return (
-    <motion.div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/55 p-3 sm:items-center"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      onClick={onClose}
-    >
-      <motion.div
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="retake-title"
-        initial={{ y: 40, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 40, opacity: 0 }}
-        transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[560px] rounded-md border-[1.5px] border-ink bg-cream p-5 shadow-[5px_5px_0_var(--color-ink)] md:p-6"
-      >
-        <h2 id="retake-title" className="font-display text-[26px] italic">
-          Retake a pose
-        </h2>
-        <p className="mt-1 text-sm text-muted">Pick the one you&apos;d like to shoot again. Each pose can be retaken 3 times.</p>
-        <ul className={`mt-4 grid gap-3 ${poses === 3 ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-4"}`}>
-          {Array.from({ length: poses }, (_, i) => {
-            const left = retakesLeft(retakes, i);
-            const shot = shots[i];
-            return (
-              <li key={i}>
-                <button
-                  type="button"
-                  disabled={!canRetake(retakes, i)}
-                  onClick={() => onPick(i)}
-                  className="group flex w-full flex-col gap-1.5 rounded-md p-1 text-left focus-visible:outline-2 focus-visible:outline-ink disabled:opacity-45"
-                >
-                  {shot && (
-                    // eslint-disable-next-line @next/next/no-img-element -- local data URL
-                    <img
-                      src={shot.url}
-                      alt=""
-                      className="aspect-[4/3] w-full rounded-xs object-cover transition-transform duration-150 group-enabled:group-hover:-translate-y-0.5"
-                      style={{ filter: filterCss }}
-                    />
-                  )}
-                  <span className="text-[13px] font-medium">
-                    {i + 1} · {posePrompt(i).prompt}
-                  </span>
-                  <span className={`font-mono text-[10px] ${left ? "text-muted" : "text-curtain-red"}`}>
-                    {left ? `${left} RETAKE${left > 1 ? "S" : ""} LEFT` : "NO RETAKES LEFT"}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <button type="button" onClick={onClose} className="mt-4 text-sm font-medium underline underline-offset-4">
-          Keep it as it is
-        </button>
-      </motion.div>
-    </motion.div>
   );
 }

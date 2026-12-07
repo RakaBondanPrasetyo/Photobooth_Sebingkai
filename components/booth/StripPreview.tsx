@@ -2,7 +2,8 @@
 
 import { motion } from "motion/react";
 import { useId } from "react";
-import { dateText, MOTIF_PATHS, sprocketYs, type StripDesign } from "@/lib/frames/design";
+import { captionMeasurer } from "@/lib/compose/draw";
+import { dateText, fitCaptionSize, MOTIF_PATHS, sprocketYs, type StripDesign } from "@/lib/frames/design";
 import { type FilterId, filterMatrix, toSvgValues } from "@/lib/filters/matrix";
 import { BoltIcon, POSE_ICONS } from "./icons";
 
@@ -45,6 +46,7 @@ export function StripPreview({
   activeIndex = -1,
   variant = "preview",
   className = "",
+  onSlotClick,
 }: {
   design: StripDesign;
   caption: string;
@@ -54,8 +56,14 @@ export function StripPreview({
   activeIndex?: number;
   variant?: "preview" | "rail";
   className?: string;
+  /** Capture: tap a taken photo to retake it. */
+  onSlotClick?: (pose: number) => void;
 }) {
   const cq = (px: number) => `${(px / d.width) * 100}cqw`;
+  // Long captions shrink to fit, exactly like the printed PNG (lib/compose/draw).
+  const captionSize = caption
+    ? fitCaptionSize(d, typeof document === "undefined" ? (px) => caption.length * px * 0.5 : captionMeasurer(caption))
+    : d.caption.size;
   const box = (x: number, y: number, w: number, h: number) => ({
     left: pct(x, d.width),
     top: pct(y, d.height),
@@ -71,7 +79,7 @@ export function StripPreview({
         background: d.fill,
         boxShadow: d.edge ? `inset 0 0 0 1px ${d.edge}, 0 10px 24px rgb(0 0 0 / 0.4)` : undefined,
       }}
-      role="img"
+      role={onSlotClick ? "group" : "img"}
       aria-label={`${d.label} preview${caption ? `, caption “${caption}”` : ""}`}
     >
       {d.title && (
@@ -97,6 +105,31 @@ export function StripPreview({
         const shot = shots?.[i];
         const Icon = POSE_ICONS[i % POSE_ICONS.length];
         const style = box(s.x, s.y, s.w, s.h);
+        if (shot && onSlotClick) {
+          return (
+            <button
+              key={`${i}:${shot}`}
+              type="button"
+              onClick={() => onSlotClick(i)}
+              aria-label={`Retake photo ${i + 1}`}
+              className="group/slot absolute overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-step-mustard"
+              style={style}
+            >
+              <motion.img
+                src={shot}
+                alt=""
+                initial={{ opacity: 0, y: "-30%", scale: 1.08 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ type: "spring", stiffness: 380, damping: 26 }}
+                className="size-full object-cover"
+                style={{ filter: filterCss }}
+              />
+              <span className="absolute inset-0 grid place-items-center bg-ink/55 text-[11px] font-bold text-cream opacity-0 transition-opacity group-hover/slot:opacity-100 group-focus-visible/slot:opacity-100">
+                ↺
+              </span>
+            </button>
+          );
+        }
         if (shot) {
           return (
             <motion.img
@@ -156,8 +189,8 @@ export function StripPreview({
       )}
       {caption && (
         <p
-          className="absolute inset-x-[4%] truncate text-center font-display leading-none italic"
-          style={{ top: pct(d.caption.y, d.height), translate: "0 -82%", fontSize: cq(d.caption.size), color: d.caption.color }}
+          className="absolute inset-x-0 text-center font-display leading-none whitespace-nowrap italic"
+          style={{ top: pct(d.caption.y, d.height), translate: "0 -82%", fontSize: cq(captionSize), color: d.caption.color }}
         >
           {caption}
         </p>

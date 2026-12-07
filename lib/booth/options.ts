@@ -191,6 +191,13 @@ export const POSES = [
   { prompt: "Wave goodbye", short: "wave goodbye" },
 ];
 
+/** Capture: "manual" waits for TAKE PHOTO before each pose, "auto" runs pose after pose (owner request, 7 Dec 2026). */
+export const SHUTTER_MODES = [
+  { id: "manual", label: "Manual" },
+  { id: "auto", label: "Auto" },
+] as const;
+export type ShutterMode = (typeof SHUTTER_MODES)[number]["id"];
+
 export const COUNTDOWNS = [3, 5, 10] as const;
 export type Countdown = (typeof COUNTDOWNS)[number];
 
