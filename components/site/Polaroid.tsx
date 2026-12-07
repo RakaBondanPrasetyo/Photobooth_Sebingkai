@@ -9,7 +9,7 @@ export function Polaroid({ item, w, h, captionSize }: { item: WallItem; w: numbe
   const photoH = Math.round(h * 0.69);
   return (
     <figure
-      className="relative bg-cream shadow-[0_6px_14px_rgb(43_33_28/0.22)]"
+      className="relative bg-cream shadow-[0_6px_14px_rgb(43_33_28/0.22)] transition-shadow duration-300 group-hover:shadow-[0_18px_32px_rgb(43_33_28/0.32)]"
       style={{ width: w, height: h, padding: 7 }}
     >
       <div className="relative w-full overflow-hidden bg-paper-deep" style={{ height: photoH }}>

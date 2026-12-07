@@ -50,7 +50,8 @@ export function MemoryWall({ slots, incomingSlot, ref }: Props) {
             return (
               <li
                 key={i}
-                className="absolute"
+                // Hovered polaroid comes to the front (owner request, 7 Dec 2026).
+                className="absolute hover:!z-20"
                 style={{ left: pos.x, top: pos.y, width: pos.w, height: pos.h, zIndex: i === incomingSlot ? 5 : 1 }}
               >
                 <Drift progress={scrollYProgress} depth={reduce ? 0 : pos.depth}>
@@ -59,12 +60,13 @@ export function MemoryWall({ slots, incomingSlot, ref }: Props) {
                       {slot && i !== incomingSlot && (
                         <motion.div
                           key={slot.item.id}
-                          className="absolute inset-0"
-                          style={{ rotate: pos.rotate }}
-                          initial={{ opacity: reduce ? 0 : 1 }}
-                          animate={{ opacity: 1 }}
+                          className="group absolute inset-0"
+                          initial={{ opacity: reduce ? 0 : 1, rotate: pos.rotate }}
+                          animate={{ opacity: 1, rotate: pos.rotate }}
                           exit={{ opacity: 0 }}
-                          transition={{ duration: 0.3 }}
+                          // Hover: the polaroid straightens, lifts and grows a little, like picking it off the wall.
+                          whileHover={reduce ? undefined : { rotate: 0, scale: 1.08, y: -8 }}
+                          transition={{ default: { type: "spring", stiffness: 320, damping: 22 }, opacity: { duration: 0.3 } }}
                         >
                           <Polaroid item={slot.item} w={pos.w} h={pos.h} captionSize={pos.caption} />
                         </motion.div>
