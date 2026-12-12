@@ -94,9 +94,9 @@ Prioritas MoSCoW: **Must** wajib di versi pertama, **Should** penting tetapi bis
 | F18 | Together: room, invite, join | Must | Maks. 2 orang; link, QR, kode `/join`; tamu mengisi nama ≤ 20 karakter; room maks. 30 menit |
 | F19 | Together: sesi | Must | Dua kamera, kota & jam lokal dari zona waktu browser, latensi, checklist kedua orang, countdown sinkron (dipilih host), retake hanya oleh host |
 | F20 | Together: hasil | Must | Satu strip berisi kedua orang + nama; host via email, tamu unduh/share |
-| F21 | Admin panel: frame | Must | Admin login, upload frame (overlay, slot, kategori, tier, publish); frame baru muncul tanpa deploy |
+| F21 | Admin panel: frame | Must | Admin login, upload frame (overlay, slot, kategori, tier, publish); frame baru muncul tanpa deploy. Slot terdeteksi otomatis dari area transparan art; frame Premium dan Free (Free tampil di Customize Free, keputusan 12 Des 2026) |
 | F22 | Share link `/s/[slug]` | Should | Link publik ke strip, bisa disalin |
-| F23 | Memory Wall | Should | Opt-in di Keep (default mati) → moderasi admin → tampil. Awalnya contoh statis, digantikan strip asli satu per satu. Strip Together butuh persetujuan host dan tamu |
+| F23 | Memory Wall | Should | Opt-in di Keep (default mati) → moderasi admin → tampil. Awalnya contoh statis, digantikan strip asli satu per satu. Strip Together butuh persetujuan host dan tamu. Strip tampil utuh; nama opsional (maks. 20 karakter) diisi di Keep; tap = tampilan besar; halaman penuh di `/community` |
 | F24 | Rekap transaksi | Should | Admin bisa export CSV/XLSX per periode |
 | F25 | Stiker/teks yang bisa digeser | Could | Belum ada di desain |
 
@@ -157,7 +157,7 @@ Next.js (App Router) + TypeScript + Tailwind CSS; Supabase (Postgres, Storage, R
 | Email | Halaman tersendiri | Field di Customize; tamu Together tanpa email | Keputusan K1, K15 |
 | Pembayaran | Halaman QRIS sebelum email | Pop-up QRIS di akhir Customize | Keputusan K2 |
 | Hasil | Satu file | PNG, GIF, PDF + share link | Desain |
-| Komunitas | — | Memory Wall dengan moderasi admin | Desain + K7, K14 |
-| Filter | Semua filter | 8 filter + intensitas + Filter Lab | Desain + N1 |
+| Komunitas | — | Memory Wall dengan moderasi admin, nama opsional di bawah strip | Desain + K7, K14, keputusan 10 Des 2026 (§4.11) |
+| Filter | Semua filter | 8 filter + intensitas + Filter Lab, plus Glow (pencerah wajah) | Desain + N1 + keputusan 12 Des 2026 |
 | Together | Tunggu 10 menit | Link/QR/kode, room maks. 30 menit, nama tamu di strip | Desain + N3 |
 | Admin | Could | Must (kelola frame) | Keputusan K3 |

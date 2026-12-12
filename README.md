@@ -13,7 +13,10 @@ Photobooth yang jalan di browser: pilih booth, atur strip, berfoto, lalu simpan 
 | Fondasi (design token, motion, CI) | ✅ |
 | Homepage: booth, journey, memory wall | ✅ |
 | Frame library | ✅ |
-| Sesi foto, Together, pembayaran | 🚧 dalam pengerjaan |
+| Booth Free & Premium, pembayaran QRIS (mock) | ✅ |
+| Share link, Memory Wall, Community | ✅ |
+| Admin panel: frame, moderasi wall, transaksi (mock) | ✅ |
+| Together | 🚧 dalam pengerjaan |
 
 ## Tech stack
 
@@ -63,21 +66,35 @@ Untuk mencoba state error di mode mock (khusus `npm run dev`), tambahkan `?mock=
 | `unpaid` | Premium: QRIS tidak pernah dibayar |
 | `qris-expire` | Premium: QRIS kedaluwarsa setelah ± 20 detik |
 | `qris-fail` | Premium: pembayaran gagal setelah ± 6 detik |
+| `wall-auto` | Memory Wall: strip yang dikirim ke wall otomatis disetujui ± 10 detik kemudian (tanpa admin) |
+| `wall-pending` | Memory Wall: strip menunggu persetujuan admin (sama dengan perilaku bawaan) |
+| `wall-reject` | Memory Wall: strip yang dikirim ke wall ditolak setelah ± 6 detik |
 
-Tanpa skenario, QRIS di mode mock otomatis dianggap **dibayar ± 8 detik** setelah pop-up muncul, seolah-olah sudah di-scan.
+Tanpa skenario, QRIS di mode mock otomatis dianggap **dibayar ± 8 detik** setelah pop-up muncul, seolah-olah sudah di-scan. Strip yang dikirim ke Memory Wall **menunggu persetujuan di admin panel** (`/admin/wall`), kecuali dengan `?mock=wall-auto`. Gambar strip dan art frame di mode mock hanya tersimpan di perangkat itu, jadi link `/s/...`, wall, dan frame baru hanya tampil di browser yang sama.
+
+#### Admin panel (mode mock)
+
+Buka `/admin`, lalu masuk dengan akun demo yang ada di `lib/api/mock/fixtures/admin-account.json`. Akun ini hanya berlaku di mode mock; di mode live, akun admin dikelola backend (cookie httpOnly). Di mode mock:
+
+- **Frames:** frame yang dibuat atau diubah langsung dipakai booth (Customize Premium, Capture, Keep) dan Frame Library di browser yang sama. Art frame berupa PNG 600×1800 atau 1200×3600 dengan area transparan untuk foto; slot terdeteksi otomatis dari area transparan itu.
+- **Wall:** setujui atau tolak strip yang dikirim pengguna dari Keep.
+- **Transactions:** order QRIS yang dibuat di browser ini ditambah 36 contoh transaksi. Export CSV berfungsi; XLSX hanya dari backend (mode live).
 
 ## Struktur folder
 
 ```
 app/              halaman (Next.js App Router)
-  (site)/         halaman publik: home, frames, how-it-works
+  (site)/         halaman publik: home, frames, how-it-works, booth, community, s/[slug]
+  admin/          admin panel: login, frames, wall, transactions
   dev/            halaman uji komponen, khusus development
   api/            route handler backend (milik tim backend, menyusul)
 components/
+  admin/          layar admin panel
+  booth/          layar booth (Step 01–05, Filter Lab)
   motion/         helper animasi (GSAP, Motion, reveal)
   site/           komponen per halaman
   ui/             komponen dasar (Button, Nav, Ticker)
-lib/              logika non-UI: api client + mock, frames, wall
+lib/              logika non-UI: api client + mock, booth, compose, frames, wall, admin
   server/         kode khusus server (milik tim backend, menyusul)
 public/           aset statis
 docs/             PRD, kontrak API, gambar README

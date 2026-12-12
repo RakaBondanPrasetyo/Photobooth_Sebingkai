@@ -1,6 +1,6 @@
 # API Contract — photo/booth (v1)
 
-> Status: **v1, 30 Nov 2026.** Keputusan utama sudah disepakati dengan rekan backend (lihat "Keputusan"). Fase 3–4 frontend (2–3 Des 2026) memakai bagian 1–4 lewat mock; ada 11 pertanyaan terbuka (Q1–Q11) di bagian akhir yang perlu dijawab rekan backend.
+> Status: **v1, 30 Nov 2026.** Keputusan utama sudah disepakati dengan rekan backend (lihat "Keputusan"). Fase 3–6 frontend (2–11 Des 2026) memakai bagian 1–5 dan 7 lewat mock; ada 24 pertanyaan terbuka (Q1–Q24) di bagian akhir yang perlu dijawab rekan backend.
 > Backend bebas memilih stack. Yang mengikat hanya bentuk HTTP di bawah ini.
 > Frontend memakai mock dengan bentuk yang sama (`lib/api/mock`) sampai endpoint asli siap.
 > Sumber kebutuhan: `docs/PRD.md`.
@@ -111,12 +111,18 @@ Strip digabung di browser; backend hanya menyimpan. Foto dihapus otomatis setela
 
 | Method | Path | Body / respons |
 |---|---|---|
-| POST | `/sessions/{id}/share` | → `{ slug, url }` (link `/s/{slug}`) |
-| GET | `/shares/{slug}` | Data publik strip yang dibagikan (gambar + caption) |
-| PATCH | `/sessions/{id}/share` | Body: `{ onWall: boolean }`. Opt-in/opt-out Memory Wall. Untuk Together, host dan tamu masing-masing mengirim persetujuannya |
-| GET | `/wall?limit=12` | Strip yang **sudah disetujui admin** (dan, untuk Together, disetujui kedua orang), terbaru dulu |
+| POST | `/sessions/{id}/share` | → `ShareState` (link `/s/{slug}`). Idempoten: satu link per sesi (Q12) |
+| GET | `/sessions/{id}/share` | → `ShareState`. **Usulan Q13**, untuk status wall di Keep |
+| GET | `/shares/{slug}` | → `{ share: SharedStrip }` (publik, tanpa auth). Bentuk diusulkan di Q14 |
+| PATCH | `/sessions/{id}/share` | Body: `{ onWall: boolean, displayName?: string }` (nama ≤ 20 karakter, **usulan Q12**) → `ShareState`. Opt-in/opt-out Memory Wall. Untuk Together, host dan tamu masing-masing mengirim persetujuannya |
+| GET | `/wall?limit=12` | → `{ items: WallItem[] }`. Strip yang **sudah disetujui admin** (dan, untuk Together, disetujui kedua orang), terbaru dulu |
 
 ```ts
+type WallStatus = "off" | "pending" | "approved" | "rejected";
+interface ShareState { slug: string; url: string; onWall: boolean; wallStatus: WallStatus; displayName?: string; }
+interface SharedStrip { slug: string; imageUrl: string; caption?: string; createdAt: string; expiresAt: string; }
+// imageUrl = strip utuh (bukan potongan satu foto), keputusan pemilik 10 Des 2026.
+// handle = displayName yang diisi pemilik strip di Keep (opsional).
 interface WallItem { id: string; imageUrl: string; caption: string; handle?: string; approvedAt: string; }
 ```
 
@@ -146,17 +152,27 @@ interface WallItem { id: string; imageUrl: string; caption: string; handle?: str
 | `done` | host | `{ sessionId }` |
 | `leave` | keduanya | `{ role }` |
 
-## 7. Admin (jika UI admin dibuat frontend, P6)
+## 7. Admin (UI dibuat frontend, keputusan P6 11 Des 2026)
 
 | Method | Path | Fungsi |
 |---|---|---|
 | POST | `/admin/login`, `/admin/logout` | Login admin. Body login: `{ email, password }` → `204` + `Set-Cookie` (httpOnly). Logout menghapus cookie |
 | GET | `/admin/me` | `{ email }` jika cookie valid, `401` jika tidak. Dipakai UI admin untuk cek status login |
-| GET/POST/PATCH/DELETE | `/admin/frames[/{id}]` | Kelola frame (upload overlay, slot, kategori, tier, publish) |
-| GET | `/admin/wall?status=pending` | Antrean moderasi |
-| PATCH | `/admin/wall/{id}` | Body: `{ status: "approved" \| "rejected" }` |
-| GET | `/admin/transactions?from=&to=` | Daftar transaksi |
-| GET | `/admin/transactions/export?format=csv\|xlsx` | Unduh rekap |
+| GET/POST/PATCH/DELETE | `/admin/frames[/{id}]` | Kelola frame (slot, kategori, tag, publish). GET → `{ frames: AdminFrame[] }` (termasuk yang belum dipublikasikan); POST/PATCH body `AdminFrameBody` → `{ frame: AdminFrame }`; DELETE → `204` |
+| PUT | `/admin/frames/{id}/overlay` | **Usulan Q17.** Body = file PNG mentah (`Content-Type: image/png`, 600×1800 atau 1200×3600) → `{ frame: AdminFrame }` dengan `thumbnailUrl` baru |
+| GET | `/admin/wall?status=pending\|approved\|rejected` | Antrean moderasi → `{ items: AdminWallItem[] }` |
+| PATCH | `/admin/wall/{id}` | Body: `{ status: "approved" \| "rejected" }` → `{ item: AdminWallItem }`. "Take down" = `rejected` |
+| GET | `/admin/transactions?from=&to=` | Daftar transaksi → `{ transactions: Transaction[] }` (Q18) |
+| GET | `/admin/transactions/export?format=csv\|xlsx&from=&to=` | Unduh rekap (file) |
+
+```ts
+interface AdminFrame extends Frame { published: boolean; createdAt: string; updatedAt: string; }
+type AdminFrameBody = Omit<Frame, "thumbnailUrl"> & { published: boolean };   // validasi = frame.json (lib/frames/schema.ts)
+interface AdminWallItem { id: string; slug: string; imageUrl: string; caption: string; displayName?: string;
+  status: "pending" | "approved" | "rejected"; requestedAt: string; decidedAt?: string; }
+interface Transaction { orderId: string; sessionId: string; amount: number;
+  status: "pending" | "paid" | "expired" | "failed" | "flagged"; itemLabel: string; email: string; createdAt: string; paidAt?: string; }
+```
 
 ## Keputusan
 - Satu repo (Next.js Route Handlers di `app/api/**`).
@@ -186,3 +202,31 @@ Diajukan frontend di fase 4 (3 Des 2026), untuk Premium & QRIS:
 | Q9 | Sesi Premium dibuat dengan status apa, dan bolehkah `PATCH` (ganti frame/filter/caption) setelah bayar tapi sebelum strip jadi? | Dibuat `awaiting_payment`. `PATCH` boleh saat `awaiting_payment` dan `active`; harga sama untuk semua frame. Upload sebelum bayar → `402 PAYMENT_REQUIRED` |
 | Q10 | Kalau frame diganti setelah QR dibuat, apakah `itemLabel` order lama ikut berubah? | Tidak. Frontend membuat order baru (`POST /orders`) bila frame berbeda dari `itemLabel` |
 | Q11 | Kapan `GET /sessions/{id}/frames/{frameId}/overlay` siap dipakai? | Belum dipanggil di fase 4 karena belum ada overlay art; strip HD 1200×3600 digambar di browser. Dipakai di fase 8 begitu overlay asli ada |
+
+Diajukan frontend di fase 5 (10 Des 2026), untuk Share & Memory Wall:
+
+| # | Pertanyaan | Asumsi frontend sementara |
+|---|---|---|
+| Q12 | Bolehkah `POST /sessions/{id}/share` idempoten dan mengembalikan `ShareState` (bukan hanya `{ slug, url }`)? Bolehkah `PATCH` menerima `displayName` (nama opsional di bawah strip di wall, ≤ 20 karakter, keputusan pemilik)? | Ya, keduanya. Link dibuat otomatis begitu `strip_png` selesai di-upload (`409 NO_STRIP` sebelum itu). `PATCH` dengan nama baru saat sudah `onWall` = ditinjau ulang. Nama > 20 → `400 VALIDATION_ERROR` |
+| Q13 | Endpoint untuk membaca status wall sebuah sesi (menunggu / disetujui / ditolak) supaya Keep bisa menampilkannya, juga setelah refresh? | `GET /sessions/{id}/share` → `ShareState`. Keep mem-polling setiap 4 detik selama `pending` |
+| Q14 | Bentuk `GET /shares/{slug}` dan kode error-nya? | `{ share: SharedStrip }` dengan `imageUrl` = strip terbaru sesi itu. Slug tidak ada → `404 SHARE_NOT_FOUND`; lewat 30 hari → `410 SHARE_EXPIRED` |
+| Q15 | Kalau pemilik me-retake pose setelah strip disetujui, strip baru ikut tampil di wall tanpa ditinjau? | Tidak: upload `strip_png` baru saat `onWall` mengembalikan status ke `pending` sampai admin menyetujui lagi. Link share langsung menampilkan strip terbaru |
+| Q16 | `imageUrl` di `WallItem` dan `SharedStrip` memakai host apa (signed URL storage)? | Frontend menampilkannya tanpa image optimizer Next (`unoptimized`), jadi tidak perlu `remotePatterns`. Signed URL sebaiknya berlaku ≥ 1 jam |
+
+Diajukan frontend di fase 6 (11 Des 2026), untuk admin panel:
+
+| # | Pertanyaan | Asumsi frontend sementara |
+|---|---|---|
+| Q17 | Bagaimana upload art frame? | `PUT /admin/frames/{id}/overlay` dengan body PNG mentah, dipanggil setelah frame dibuat. Backend menyimpan art penuh (privat) dan membuat `thumbnailUrl` publik beresolusi rendah. Art harus PNG 600×1800 atau 1200×3600 (dicek juga di frontend) |
+| Q18 | Bentuk `GET /admin/transactions` dan arti `from`/`to`? | `{ transactions: Transaction[] }`, terbaru dulu. `from`/`to` = tanggal `YYYY-MM-DD` inklusif menurut zona waktu admin (WIB). Order yang gagal/kedaluwarsa ikut tercatat (PRD F6); `flagged` = webhook tidak cocok |
+| Q19 | Frame art dipakai di canvas browser (strip PNG/GIF/PDF). Apakah URL storage (`thumbnailUrl`, `overlayUrl`) mengirim header CORS? | Ya: `Access-Control-Allow-Origin` untuk origin situs, karena frontend memuat art dengan `crossOrigin="anonymous"`. Tanpa itu canvas "tainted" dan unduhan gagal |
+| Q20 | Frame `tier: "free"` dari admin dipakai di mana? | ~~Belum dipakai~~ → diganti Q24 (12 Des 2026): dipakai di Customize Free |
+| Q21 | Login admin: kode error kredensial salah dan pembatasan percobaan? | `401 INVALID_LOGIN`; setelah beberapa kali gagal backend boleh mengembalikan `429 RATE_LIMITED` |
+
+Diajukan frontend setelah masukan pemilik (12 Des 2026):
+
+| # | Pertanyaan | Asumsi frontend sementara |
+|---|---|---|
+| Q22 | Bolehkah `Session.settings` menyimpan `glow` (efek pencerah wajah, 0–100)? | Ya, opsional; tidak ada = mati. Efeknya digambar di browser seperti filter, backend cukup menyimpannya |
+| Q23 | Bisakah sesi punya nomor urut (`Session.number`, 1, 2, 3, …) untuk nama file? | Ya, dibuat backend saat `POST /sessions`. File unduhan dan **lampiran email** memakai nama `photobooth-0042-strip.png` (nomor 4 digit, lebih panjang bila perlu). Frontend memakai tanggal bila nomor tidak ada |
+| Q24 | Frame `tier: "free"` dari admin dipakai di booth Free: sesi Free mengirim `frameId` + `layout` frame itu. Bolehkah, dan bolehkah `GET /sessions/{id}/frames/{frameId}/overlay` untuk frame gratis tanpa pembayaran? | Ya untuk keduanya. Art Premium tetap hanya untuk sesi yang sudah dibayar. Menggantikan asumsi Q20 |
