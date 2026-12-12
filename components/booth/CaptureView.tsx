@@ -39,10 +39,24 @@ export function CaptureView() {
   const { settings, shots, retakes, restored } = useBooth();
   const date = useToday();
   const videoRef = useRef<HTMLVideoElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+
+  // Bring the camera into view on arrival, so nobody has to scroll to line up
+  // (owner request, 12 Dec 2026). Centered when it fits, top-aligned otherwise.
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      const el = stageRef.current;
+      if (!el) return;
+      const fits = el.getBoundingClientRect().height <= window.innerHeight - 32;
+      el.scrollIntoView({ block: fits ? "center" : "start", behavior: reduced ? "auto" : "smooth" });
+    }, 350); // after the step slide-in
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, []);
   const camera = useCamera(videoRef);
   // Wait for shots saved before a refresh, so the sequence resumes at the right pose.
   const ready = camera.status === "ready" && restored;
-  const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity);
+  const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity, settings.glow);
   const manual = settings.shutterMode === "manual";
 
   const look = useBoothLook(settings);
@@ -171,6 +185,7 @@ export function CaptureView() {
         }
       />
       <div className="grid gap-5 lg:grid-cols-[1fr_200px] lg:gap-6">
+        <div ref={stageRef} className="min-w-0 scroll-mt-4">
         <BoothInterior
           videoRef={videoRef}
           videoFilter={css}
@@ -252,6 +267,7 @@ export function CaptureView() {
             </AnimatePresence>
           )}
         </BoothInterior>
+        </div>
 
         {/* Strip rail (23:855) */}
         <aside className="flex flex-col items-center gap-4 rounded-md border-[1.5px] border-(--color-dashed) bg-cream px-4 py-[18px] shadow-[3px_3px_0_var(--color-ink)] lg:gap-[18px]">

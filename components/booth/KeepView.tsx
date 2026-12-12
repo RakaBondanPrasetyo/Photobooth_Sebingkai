@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { primaryButton, primaryDisabled } from "@/components/ui/Button";
 import { filterOption } from "@/lib/booth/options";
+import { stripFileName } from "@/lib/booth/files";
+import { getLink } from "@/lib/booth/link";
 import { isComplete } from "@/lib/booth/session";
 import { endSession, retakePose, useBooth } from "@/lib/booth/store";
 import { composeGif, composePdf, composeStrip, downloadBlob, type StripInput, toBlob } from "@/lib/compose/draw";
@@ -13,39 +15,50 @@ import { FooterBar, StageTop, StepHeader, StepSlide } from "./BoothChrome";
 import { useToday } from "./Controls";
 import { DownloadIcon } from "./icons";
 import { EmailStatus } from "./EmailStatus";
+import { PhotoViewer } from "./PhotoViewer";
 import { RetakePicker } from "./RetakePicker";
+import { ShareGroup } from "./ShareGroup";
 import { useFilterCss } from "./StripPreview";
 import { useSessionGuard } from "./useSessionGuard";
+import { useShare } from "./useShare";
 import { useStripDelivery } from "./useStripDelivery";
-import { useBoothLook } from "./useStripDesign";
+import { useBoothLook, useFullArt } from "./useStripDesign";
 
 type Format = "png" | "gif" | "pdf";
 
-/** Step 05 · Keep (Figma 27:905). Share link + Memory Wall toggle arrive in phase 5 (§4.7). */
+/** Step 05 · Keep (Figma 27:905), with the share link + Memory Wall switch (phase 5). */
 export function KeepView() {
   const router = useRouter();
   useSessionGuard();
   const { settings, shots, retakes, version, restored } = useBooth();
   const date = useToday();
   const look = useBoothLook(settings);
-  const { poses, design: g } = look;
+  const { poses } = look;
+  // Frames with overlay art print with the full-resolution art (null while it loads).
+  const g = useFullArt(look.design, look.frame);
   const complete = isComplete(shots, poses);
   // Premium is printed in HD: 1200×3600 (K6).
   const scale = look.premium ? 2 : 1;
   const filter = filterOption(settings.filter);
-  const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity);
+  const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity, settings.glow);
 
   const [strip, setStrip] = useState<{ canvas: HTMLCanvasElement; url: string; version: number } | null>(null);
   const [gif, setGif] = useState<{ blob: Blob; url: string } | null>(null);
   const [format, setFormat] = useState<Format>("png");
   const [busy, setBusy] = useState(false);
   const [picker, setPicker] = useState(false);
+  /** Photo open in the viewer (owner request, 12 Dec 2026). */
+  const [viewing, setViewing] = useState<number | null>(null);
+  const closeViewer = useCallback(() => setViewing(null), []);
   const closePicker = useCallback(() => setPicker(false), []);
   const { delivery, retry, resend } = useStripDelivery(
     // Only the strip composed from the current photos (a retake bumps the version).
     complete && strip?.version === version ? strip.canvas : null,
     version,
   );
+  // The share link is made once the strip is saved on the backend.
+  const saved = ["sending", "sent", "send-failed", "stale"].includes(delivery.phase);
+  const { view: share, retry: retryShare, setWall } = useShare(saved);
 
   useEffect(() => {
     if (!complete || !date || !g) return;
@@ -56,6 +69,7 @@ export function KeepView() {
       design: g,
       filter: settings.filter,
       filterIntensity: settings.filterIntensity,
+      glow: settings.glow,
       caption: settings.caption,
       date,
     };
@@ -77,10 +91,11 @@ export function KeepView() {
     if (!strip) return;
     setBusy(true);
     try {
-      const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-      if (format === "png") downloadBlob(await toBlob(strip.canvas), `photobooth-strip-${stamp}.png`);
-      if (format === "gif" && gif) downloadBlob(gif.blob, `photobooth-live-${stamp}.gif`);
-      if (format === "pdf") downloadBlob(await composePdf(strip.canvas, g!.inches), `photobooth-strip-${stamp}.pdf`);
+      // Named after the session number (owner request, 12 Dec 2026).
+      const n = getLink()?.number;
+      if (format === "png") downloadBlob(await toBlob(strip.canvas), stripFileName("strip", n));
+      if (format === "gif" && gif) downloadBlob(gif.blob, stripFileName("live", n));
+      if (format === "pdf") downloadBlob(await composePdf(strip.canvas, g!.inches), stripFileName("print", n));
     } finally {
       setBusy(false);
     }
@@ -127,18 +142,32 @@ export function KeepView() {
           />
           {complete ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-8 sm:flex-row sm:gap-12">
+              <figure className="flex flex-col items-center gap-3">
               <div className={`${!look.premium && settings.layout === "2x2" ? "w-[min(260px,62vw)]" : "w-[min(150px,40vw)]"} -rotate-3`}>
                 {strip ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- local data URL from canvas
-                  <img
-                    src={strip.url}
-                    alt={`Your ${poses}-pose strip, ${look.lookLabel}${settings.caption ? `: ${settings.caption}` : ""}`}
-                    className="animate-develop w-full shadow-[0_14px_30px_rgb(0_0_0/0.5)]"
-                  />
+                  <button
+                    type="button"
+                    onClick={() => setViewing(0)}
+                    aria-label="See every photo up close"
+                    className="block w-full cursor-zoom-in transition-transform duration-200 hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-step-mustard"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element -- local data URL from canvas */}
+                    <img
+                      src={strip.url}
+                      alt={`Your ${poses}-pose strip, ${look.lookLabel}${settings.caption ? `: ${settings.caption}` : ""}`}
+                      className="animate-develop w-full shadow-[0_14px_30px_rgb(0_0_0/0.5)]"
+                    />
+                  </button>
                 ) : (
                   <div className="aspect-[1/3] w-full animate-pulse bg-on-dark/10" style={{ aspectRatio: g ? `${g.width}/${g.height}` : "1/3" }} />
                 )}
               </div>
+                <figcaption className="text-center font-display text-[15px] leading-5 text-step-mustard italic">
+                  tap to see
+                  <br />
+                  every photo ↑
+                </figcaption>
+              </figure>
               {/* Live strip GIF: same frame as the strip, every photo moves (owner request, 7 Dec 2026). */}
               <figure className="flex flex-col items-center gap-3">
                 <div className={`${!look.premium && settings.layout === "2x2" ? "w-[min(260px,62vw)]" : "w-[min(150px,40vw)]"} relative rotate-3`}>
@@ -233,6 +262,12 @@ export function KeepView() {
               {busy ? "PREPARING…" : buttonLabel}
             </button>
           </div>
+          {complete && (
+            <>
+              <hr className="border-line" />
+              <ShareGroup view={share} onRetry={retryShare} onWall={setWall} />
+            </>
+          )}
         </section>
       </div>
       <FooterBar
@@ -249,6 +284,18 @@ export function KeepView() {
           onClick: startOver,
         }}
       />
+      <AnimatePresence>
+        {viewing !== null && complete && (
+          <PhotoViewer
+            shots={shots.slice(0, poses).map((s) => s!.canvas)}
+            start={viewing}
+            filter={settings.filter}
+            intensity={settings.filterIntensity}
+            glow={settings.glow}
+            onClose={closeViewer}
+          />
+        )}
+      </AnimatePresence>
       <AnimatePresence>
         {picker && (
           <RetakePicker

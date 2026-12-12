@@ -35,7 +35,7 @@ export function EnterView() {
   const ready = camera.status === "ready";
   const luma = useLightCheck(videoRef, ready);
   const light = luma === null ? null : classifyLight(luma);
-  const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity);
+  const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity, settings.glow);
   const { poses } = useBoothLook(settings);
 
   const checks: Check[] = [

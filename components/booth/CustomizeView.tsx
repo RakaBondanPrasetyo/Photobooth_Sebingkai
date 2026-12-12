@@ -4,14 +4,16 @@ import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { CAPTION_MAX, filterOption, frameColorOption, LAYOUTS, layoutOption } from "@/lib/booth/options";
+import { CAPTION_MAX, filterOption, frameColorOption, LAYOUTS } from "@/lib/booth/options";
 import { clampCaption, validateEmail } from "@/lib/booth/session";
 import { api, errorMessage } from "@/lib/api";
 import { saveFreeSession } from "@/lib/booth/remote";
 import { clearShots, getBooth, updateSettings, useBooth } from "@/lib/booth/store";
 import { FooterBar, GroupLabel, StageTop, StepHeader, StepSlide } from "./BoothChrome";
-import { ColorSwatches, FilterChips, IntensitySlider, Segmented, useToday } from "./Controls";
+import { ColorSwatches, FilterChips, GlowControl, IntensitySlider, Segmented, useToday } from "./Controls";
+import { FrameCard } from "./PremiumCustomizeView";
 import { StripPreview, useFilterCss } from "./StripPreview";
+import { useBoothLook } from "./useStripDesign";
 import { freeDesign } from "@/lib/frames/design";
 
 /** Step 02 · Customize Free (Figma 21:154), with 8 filters + intensity (N1) and the privacy line (N4). */
@@ -23,7 +25,7 @@ export function CustomizeView() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const emailRef = useRef<HTMLInputElement>(null);
-  const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity);
+  const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity, settings.glow);
 
   // Arriving here directly (or from Filter Lab) means the Free booth; Premium has its own view.
   // Read the store itself: during hydration the hook still shows the server snapshot (booth: null).
@@ -32,10 +34,19 @@ export function CustomizeView() {
     if (booth !== "free" && booth !== "premium") updateSettings({ booth: "free" });
   }, [settings.booth]);
 
-  const layout = layoutOption(settings.layout);
   const color = frameColorOption(settings.frameColor);
   const filter = filterOption(settings.filter);
-  const design = freeDesign(settings.layout, settings.frameColor);
+  // A free frame from the admin panel (12 Dec 2026) replaces the color and layout.
+  const look = useBoothLook(settings, { listFrames: true });
+  const frame = look.frame;
+  const freeFrames = look.allFrames ?? [];
+  const design = look.design ?? freeDesign(settings.layout, settings.frameColor);
+  const pickFrame = (frameId: string | null) => {
+    if (frameId === settings.frameId) return;
+    updateSettings({ frameId });
+    // Poses may change with the frame: start the strip over.
+    clearShots();
+  };
 
   async function next() {
     if (saving) return;
@@ -50,7 +61,7 @@ export function CustomizeView() {
     setSaveError(null);
     try {
       // POST /sessions (or PATCH the draft this tab already has).
-      const { created } = await saveFreeSession(api, getBooth().settings);
+      const { created } = await saveFreeSession(api, getBooth().settings, frame);
       // Photos belong to a session: a new session starts with an empty strip.
       if (created) clearShots();
       router.push("/booth/enter");
@@ -84,7 +95,7 @@ export function CustomizeView() {
           className="flex flex-col items-center justify-between gap-4 rounded-md bg-ink p-4 shadow-[5px_5px_0_var(--color-ink)] md:p-5 lg:min-h-[478px]"
         >
           <div className="w-full">
-            <StageTop left="LIVE PREVIEW" right={`${layout.poses} POSES · ${design.inches.w}×${design.inches.h} IN`} />
+            <StageTop left="LIVE PREVIEW" right={`${look.poses} POSES · ${design.inches.w}×${design.inches.h} IN`} />
           </div>
           <div className="grid flex-1 place-items-center py-2">
             <AnimatePresence mode="popLayout" initial={false}>
@@ -100,7 +111,7 @@ export function CustomizeView() {
                   caption={settings.caption}
                   date={date}
                   filterCss={css}
-                  className={settings.layout === "2x2" ? "w-[min(254px,62vw)]" : "w-[min(168px,42vw)]"}
+                  className={!frame && settings.layout === "2x2" ? "w-[min(254px,62vw)]" : "w-[min(168px,42vw)]"}
                 />
               </motion.div>
             </AnimatePresence>
@@ -113,10 +124,33 @@ export function CustomizeView() {
           aria-label="Strip options"
           className="flex flex-col gap-5 rounded-md border-[1.5px] border-(--color-dashed) bg-cream px-4 py-5 shadow-[3px_3px_0_var(--color-ink)] md:px-7 md:py-6"
         >
-          <div className="flex flex-col gap-3">
-            <GroupLabel label="FRAME COLOR" value={color.label} />
-            <ColorSwatches value={settings.frameColor} onChange={(frameColor) => updateSettings({ frameColor })} />
+          <div className={`flex flex-col gap-3 ${frame ? "opacity-60 transition-opacity hover:opacity-100" : ""}`}>
+            <GroupLabel label="FRAME COLOR" value={frame ? "using a frame" : color.label} />
+            <ColorSwatches
+              value={settings.frameColor}
+              onChange={(frameColor) => {
+                updateSettings({ frameColor });
+                pickFrame(null);
+              }}
+            />
           </div>
+          {freeFrames.length > 0 && (
+            // Free frames from the admin panel (derived row in the Frame Collection style).
+            <div className="flex flex-col gap-3">
+              <GroupLabel label="FREE FRAMES" value={frame ? frame.name : "optional"} />
+              <div role="radiogroup" aria-label="Free frames" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {freeFrames.map((f) => (
+                  <FrameCard
+                    key={f.id}
+                    frame={f}
+                    selected={f.id === settings.frameId}
+                    onPick={() => pickFrame(f.id === settings.frameId ? null : f.id)}
+                    date={date}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
           <div className="flex flex-col gap-3">
             <GroupLabel label="FILTER" value={filter.label} />
             <FilterChips value={settings.filter} onChange={(f) => updateSettings({ filter: f })} />
@@ -125,9 +159,15 @@ export function CustomizeView() {
               onChange={(filterIntensity) => updateSettings({ filterIntensity })}
               disabled={settings.filter === "original"}
             />
+            <GlowControl value={settings.glow} onChange={(glow) => updateSettings({ glow })} />
           </div>
           <div className="flex flex-col gap-3">
-            <GroupLabel label="LAYOUT" value={`${layout.poses} poses`} />
+            <GroupLabel label="LAYOUT" value={`${look.poses} poses`} />
+            {frame ? (
+              <p className="rounded-md bg-paper-deep px-3 py-2.5 text-[13px] text-muted">
+                The layout follows the frame: {look.grid} · {look.poses} poses. Pick a color to choose your own layout.
+              </p>
+            ) : (
             <Segmented
               label="Layout"
               value={settings.layout}
@@ -144,6 +184,7 @@ export function CustomizeView() {
                 ),
               }))}
             />
+            )}
           </div>
           <div className="grid gap-5 md:grid-cols-2 md:gap-4">
             <div className="flex flex-col gap-3">
@@ -202,7 +243,7 @@ export function CustomizeView() {
       <FooterBar
         step={2}
         summaryLabel="YOU PICKED"
-        summary={`Free · ${color.label} · ${filter.label}`}
+        summary={`Free · ${frame ? frame.name : color.label} · ${filter.label}`}
         back={{ label: "←  Back", href: "/booth" }}
         next={{
           label: (

@@ -4,22 +4,30 @@ import { motion } from "motion/react";
 import { useId } from "react";
 import { captionMeasurer } from "@/lib/compose/draw";
 import { dateText, fitCaptionSize, MOTIF_PATHS, sprocketYs, type StripDesign } from "@/lib/frames/design";
-import { type FilterId, filterMatrix, toSvgValues } from "@/lib/filters/matrix";
+import { type FilterId, glowSoften, lookMatrix, toSvgValues } from "@/lib/filters/matrix";
 import { BoltIcon, POSE_ICONS } from "./icons";
 
 /**
  * SVG color-matrix filter for live camera and preview photos. Returns the CSS `filter` value.
  * color-interpolation-filters=sRGB keeps the math identical to lib/compose (canvas works in sRGB).
  */
-export function useFilterCss(filter: FilterId, intensity: number): { css: string; defs: React.ReactNode } {
+export function useFilterCss(filter: FilterId, intensity: number, glow = 0): { css: string; defs: React.ReactNode } {
   const id = `f${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
-  if (filter === "original" || intensity <= 0) return { css: "none", defs: null };
+  if ((filter === "original" || intensity <= 0) && glow <= 0) return { css: "none", defs: null };
+  const soft = glowSoften(glow);
   return {
     css: `url(#${id})`,
     defs: (
       <svg aria-hidden width="0" height="0" className="absolute">
-        <filter id={id} colorInterpolationFilters="sRGB">
-          <feColorMatrix type="matrix" values={toSvgValues(filterMatrix(filter, intensity))} />
+        {/* Blur in bounding-box units: the same share of the photo width as the printed strip. */}
+        <filter id={id} colorInterpolationFilters="sRGB" primitiveUnits="objectBoundingBox">
+          <feColorMatrix type="matrix" values={toSvgValues(lookMatrix(filter, intensity, glow))} result="look" />
+          {soft.opacity > 0 && (
+            <>
+              <feGaussianBlur in="look" stdDeviation={`${soft.radius} ${soft.radius * 1.33}`} result="soft" />
+              <feComposite in="look" in2="soft" operator="arithmetic" k1="0" k2={1 - soft.opacity} k3={soft.opacity} k4="0" />
+            </>
+          )}
         </filter>
       </svg>
     ),
@@ -46,6 +54,7 @@ export function StripPreview({
   activeIndex = -1,
   variant = "preview",
   className = "",
+  style,
   onSlotClick,
 }: {
   design: StripDesign;
@@ -56,6 +65,7 @@ export function StripPreview({
   activeIndex?: number;
   variant?: "preview" | "rail";
   className?: string;
+  style?: React.CSSProperties;
   /** Capture: tap a taken photo to retake it. */
   onSlotClick?: (pose: number) => void;
 }) {
@@ -75,6 +85,7 @@ export function StripPreview({
     <div
       className={`relative rounded-xs shadow-[0_10px_24px_rgb(0_0_0/0.4)] [container-type:inline-size] ${className}`}
       style={{
+        ...style,
         aspectRatio: `${d.width} / ${d.height}`,
         background: d.fill,
         boxShadow: d.edge ? `inset 0 0 0 1px ${d.edge}, 0 10px 24px rgb(0 0 0 / 0.4)` : undefined,
@@ -172,6 +183,11 @@ export function StripPreview({
           </div>
         );
       })}
+      {d.overlay && (
+        // Frame art over the photos (transparent at the slots); taps go through to the slots.
+        // eslint-disable-next-line @next/next/no-img-element -- frame art from storage / blob URL
+        <img src={d.overlay} alt="" aria-hidden className="pointer-events-none absolute inset-0 size-full" />
+      )}
       {d.motif && (
         <svg
           aria-hidden
@@ -187,7 +203,7 @@ export function StripPreview({
           <path d={MOTIF_PATHS[d.motif.motif]} />
         </svg>
       )}
-      {caption && (
+      {caption && !d.textless && (
         <p
           className="absolute inset-x-0 text-center font-display leading-none whitespace-nowrap italic"
           style={{ top: pct(d.caption.y, d.height), translate: "0 -82%", fontSize: cq(captionSize), color: d.caption.color }}
@@ -195,12 +211,14 @@ export function StripPreview({
           {caption}
         </p>
       )}
-      <p
-        className="absolute inset-x-0 text-center font-mono leading-none whitespace-nowrap"
-        style={{ top: pct(d.date.y, d.height), translate: "0 -82%", fontSize: cq(d.date.size), color: d.date.color, opacity: d.date.opacity }}
-      >
-        {dateText(d, date)}
-      </p>
+      {!d.textless && (
+        <p
+          className="absolute inset-x-0 text-center font-mono leading-none whitespace-nowrap"
+          style={{ top: pct(d.date.y, d.height), translate: "0 -82%", fontSize: cq(d.date.size), color: d.date.color, opacity: d.date.opacity }}
+        >
+          {dateText(d, date)}
+        </p>
+      )}
     </div>
   );
 }

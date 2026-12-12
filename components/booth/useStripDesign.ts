@@ -5,16 +5,21 @@ import { api, errorMessage } from "@/lib/api";
 import type { Frame } from "@/lib/api/types";
 import { layoutOption } from "@/lib/booth/options";
 import type { BoothSettings } from "@/lib/booth/session";
+import { getLink } from "@/lib/booth/link";
 import { freeDesign, premiumDesign, type StripDesign } from "@/lib/frames/design";
 
-/** Published Premium frames (`GET /frames?tier=premium`), fetched once per page load. */
+/**
+ * Published frames of both tiers (`GET /frames`), fetched once per page load.
+ * Premium frames fill the Frame Collection; free ones (admin panel, 12 Dec 2026)
+ * sit next to the six colors in Customize Free.
+ */
 let cache: Frame[] | null = null;
 let inflight: Promise<Frame[]> | null = null;
 
 function loadFrames(): Promise<Frame[]> {
   if (cache) return Promise.resolve(cache);
   inflight ??= api
-    .getFrames({ tier: "premium" })
+    .getFrames()
     .then(({ frames }) => (cache = frames))
     .finally(() => (inflight = null));
   return inflight;
@@ -59,30 +64,41 @@ export interface BoothLook {
   grid: string;
 }
 
-/** What the strip looks like for these settings: Free color + layout, or the Premium frame. */
+/**
+ * What the strip looks like for these settings: the Premium frame; or in Free, a free
+ * frame from the admin panel if one is picked, else the color + layout.
+ * `allFrames` = the frames this booth can pick from (its tier).
+ */
 export function useBoothLook(
   settings: BoothSettings,
+  /** Customize Free lists the free frames, so it always loads them. */
+  opts: { listFrames?: boolean } = {},
 ): BoothLook & { allFrames: Frame[] | null; framesError: string | null; retryFrames: () => void } {
   const premium = settings.booth === "premium";
-  const { frames, error, retry } = useFrames(premium);
-  const frame = premium ? (frames?.find((f) => f.id === settings.frameId) ?? null) : null;
+  const tier = premium ? "premium" : "free";
+  // Elsewhere Free only needs frames when one was picked; colors draw at once.
+  const { frames, error, retry } = useFrames(premium || !!settings.frameId || !!opts.listFrames);
+  const tierFrames = useMemo(() => frames?.filter((f) => f.tier === tier) ?? null, [frames, tier]);
+  const frame = tierFrames?.find((f) => f.id === settings.frameId) ?? null;
+  // A picked free frame: wait for the list (so Keep never prints the color by mistake).
+  const waiting = !premium && !!settings.frameId && !frames && !error;
   // Stable across renders: Keep composes (and uploads) the strip whenever the design changes.
   const design = useMemo(
-    () => (premium ? (frame ? premiumDesign(frame) : null) : freeDesign(settings.layout, settings.frameColor)),
-    [premium, frame, settings.layout, settings.frameColor],
+    () =>
+      frame ? premiumDesign(frame) : premium || waiting ? null : freeDesign(settings.layout, settings.frameColor),
+    [premium, waiting, frame, settings.layout, settings.frameColor],
   );
-  if (!premium) {
+  const extras = { allFrames: tierFrames, framesError: error, retryFrames: retry };
+  if (!premium && !frame) {
     const layout = layoutOption(settings.layout);
     return {
       premium,
       design,
       frame: null,
       poses: layout.poses,
-      lookLabel: design!.label.replace(/^(Strip|Grid) in /, ""),
+      lookLabel: design ? design.label.replace(/^(Strip|Grid) in /, "") : "Free frame",
       grid: layout.grid,
-      allFrames: null,
-      framesError: null,
-      retryFrames: retry,
+      ...extras,
     };
   }
   const [cols, rows] = (frame?.layout ?? "1x4").split("x");
@@ -93,8 +109,40 @@ export function useBoothLook(
     poses: frame?.slots.length ?? 4,
     lookLabel: frame?.name ?? "Premium frame",
     grid: `${cols} × ${rows}`,
-    allFrames: frames,
-    framesError: error,
-    retryFrames: retry,
+    ...extras,
   };
+}
+
+/**
+ * Keep: for a frame with overlay art, the strip is printed with the full-resolution
+ * art of the paid session (`GET /sessions/{id}/frames/{frameId}/overlay`, K2/T2), not
+ * the public thumbnail. Null while it loads; falls back to the thumbnail if it can't
+ * be fetched, so a download is never blocked.
+ */
+export function useFullArt(design: StripDesign | null, frame: Frame | null): StripDesign | null {
+  const needs = !!design?.overlay && !!frame;
+  const [full, setFull] = useState<{ key: string; url: string | null } | null>(null);
+  const key = design?.key ?? "";
+
+  useEffect(() => {
+    if (!needs || !frame) return;
+    const link = getLink();
+    let live = true;
+    const done = (url: string | null) => live && setFull({ key, url });
+    if (!link) done(null);
+    else
+      api.getFrameOverlay(link.id, link.token, frame.id).then(
+        (r) => done(r.overlayUrl),
+        () => done(null),
+      );
+    return () => {
+      live = false;
+    };
+  }, [needs, frame, key]);
+
+  return useMemo(() => {
+    if (!design || !needs) return design;
+    if (full?.key !== key) return null;
+    return full.url ? { ...design, overlay: full.url } : design;
+  }, [design, needs, full, key]);
 }

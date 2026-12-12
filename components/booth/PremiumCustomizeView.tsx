@@ -14,7 +14,7 @@ import { clampCaption, validateEmail } from "@/lib/booth/session";
 import { clearShots, getBooth, updateSettings, useBooth } from "@/lib/booth/store";
 import { premiumDesign } from "@/lib/frames/design";
 import { FooterBar, GroupLabel, StageTop, StepHeader, StepSlide } from "./BoothChrome";
-import { FilterChips, IntensitySlider, useToday } from "./Controls";
+import { FilterChips, GlowControl, IntensitySlider, useToday } from "./Controls";
 import { QrisModal } from "./QrisModal";
 import { StripPreview, useFilterCss } from "./StripPreview";
 import { useBoothLook } from "./useStripDesign";
@@ -39,7 +39,7 @@ export function PremiumCustomizeView() {
   const { settings } = useBooth();
   const date = useToday();
   const look = useBoothLook(settings);
-  const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity);
+  const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity, settings.glow);
   const [category, setCategory] = useState<Category>("all");
   const [emailError, setEmailError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -186,6 +186,7 @@ export function PremiumCustomizeView() {
               onChange={(filterIntensity) => updateSettings({ filterIntensity })}
               disabled={settings.filter === "original"}
             />
+            <GlowControl value={settings.glow} onChange={(glow) => updateSettings({ glow })} />
           </div>
           <div className="grid gap-5 md:grid-cols-2 md:gap-4">
             <div className="flex flex-col gap-3">
@@ -260,8 +261,8 @@ export function PremiumCustomizeView() {
   );
 }
 
-/** Frame Card (Figma 27:1273): mini strip, category, name, badge, ✓ when picked. */
-function FrameCard({ frame, selected, onPick, date }: { frame: Frame; selected: boolean; onPick: () => void; date: string }) {
+/** Frame Card (Figma 27:1273): mini strip, category, name, badge, ✓ when picked. Also used for free frames. */
+export function FrameCard({ frame, selected, onPick, date }: { frame: Frame; selected: boolean; onPick: () => void; date: string }) {
   const tag = frame.tag === "best-seller" ? "BEST SELLER" : frame.tag === "new" ? "NEW" : null;
   return (
     <button
