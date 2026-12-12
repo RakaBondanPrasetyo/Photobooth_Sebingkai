@@ -1,13 +1,23 @@
 import type {
+  AdminFrame,
+  AdminFrameBody,
+  AdminWallItem,
   CreateSessionBody,
+  DateRange,
   CreateSessionResponse,
   EmailStatus,
   Frame,
   Order,
   Session,
+  ShareState,
+  SharedStrip,
   UpdateSessionBody,
+  UpdateShareBody,
   UploadUrlBody,
   UploadUrlResponse,
+  ModerationStatus,
+  Transaction,
+  WallItem,
 } from "./types";
 
 /**
@@ -34,6 +44,36 @@ export interface Api {
 
   sendEmail(id: string, token: string): Promise<{ status: "queued" }>;
   getEmailStatus(id: string, token: string): Promise<EmailStatus>;
+
+  /** The session's share link, created on first call (`POST /sessions/{id}/share`, idempotent). */
+  createShare(id: string, token: string): Promise<ShareState>;
+  /** Share link + Memory Wall review state (`GET /sessions/{id}/share`, proposal Q13). */
+  getShareState(id: string, token: string): Promise<ShareState>;
+  /** Opt in/out of the Memory Wall (`PATCH /sessions/{id}/share`). */
+  updateShare(id: string, token: string, body: UpdateShareBody): Promise<ShareState>;
+  /** Public page of a shared strip (`GET /shares/{slug}`), no auth. */
+  getShare(slug: string): Promise<{ share: SharedStrip }>;
+  /** Approved strips, newest first (`GET /wall?limit=`), no auth. */
+  getWall(limit: number): Promise<{ items: WallItem[] }>;
+
+  /** Full-resolution frame art, only for a paid Premium session (`GET /sessions/{id}/frames/{frameId}/overlay`). */
+  getFrameOverlay(id: string, token: string, frameId: string): Promise<{ overlayUrl: string; expiresAt: string }>;
+
+  /* Admin (§7). Signed in with an httpOnly cookie, so no token is passed around. */
+  adminLogin(email: string, password: string): Promise<void>;
+  adminLogout(): Promise<void>;
+  /** 401 when not signed in. */
+  adminMe(): Promise<{ email: string }>;
+  adminListFrames(): Promise<{ frames: AdminFrame[] }>;
+  adminCreateFrame(body: AdminFrameBody): Promise<{ frame: AdminFrame }>;
+  adminUpdateFrame(id: string, body: AdminFrameBody): Promise<{ frame: AdminFrame }>;
+  adminDeleteFrame(id: string): Promise<void>;
+  /** Frame art: a PNG the size of the strip (`PUT /admin/frames/{id}/overlay`, proposal Q17). */
+  adminUploadOverlay(id: string, png: Blob): Promise<{ frame: AdminFrame }>;
+  adminListWall(status?: ModerationStatus): Promise<{ items: AdminWallItem[] }>;
+  adminSetWallStatus(id: string, status: "approved" | "rejected"): Promise<{ item: AdminWallItem }>;
+  adminListTransactions(range: DateRange): Promise<{ transactions: Transaction[] }>;
+  adminExportTransactions(range: DateRange, format: "csv" | "xlsx"): Promise<Blob>;
 }
 
 /** Error codes the UI reacts to. Anything else is shown with its message. */
@@ -47,6 +87,9 @@ export const ERROR_CODES = {
   rateLimited: "RATE_LIMITED",
   uploadFailed: "UPLOAD_FAILED",
   paymentRequired: "PAYMENT_REQUIRED",
+  shareNotFound: "SHARE_NOT_FOUND",
+  shareExpired: "SHARE_EXPIRED",
+  exportUnavailable: "EXPORT_UNAVAILABLE",
 } as const;
 
 export class ApiError extends Error {

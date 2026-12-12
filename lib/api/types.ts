@@ -1,7 +1,7 @@
 /**
  * Request/response types shared with the backend, mirroring docs/API_CONTRACT.md.
- * Phase 3 covers frames, sessions, photo upload and email; later phases add
- * orders (4), share/wall (5) and rooms (7) as their screens are built.
+ * Covers frames, sessions, photo upload, email, orders (phase 4) and share/wall
+ * (phase 5); rooms (7) are added with their screens.
  */
 
 export type Booth = "free" | "premium" | "frame" | "filter" | "together";
@@ -51,6 +51,8 @@ export interface SessionSettings {
   filter: FilterId;
   /** 0–100 */
   filterIntensity: number;
+  /** Glow (beauty) strength 0–100 on top of the filter; absent = off (proposal Q22). */
+  glow?: number;
   layout: Layout;
   caption?: string;
   countdown: 3 | 5 | 10;
@@ -59,6 +61,8 @@ export interface SessionSettings {
 
 export interface Session {
   id: string;
+  /** Running number of the session (0042), used in file names (proposal Q23). */
+  number?: number;
   tier: Tier;
   mode: Mode;
   booth: Booth;
@@ -116,11 +120,95 @@ export interface ApiErrorBody {
   error: { code: string; message: string };
 }
 
-/** `GET /wall?limit=12` (API_CONTRACT.md §5). Only admin-approved strips are ever returned. */
+/**
+ * `GET /wall?limit=12` (API_CONTRACT.md §5). Only admin-approved strips are ever returned.
+ * `imageUrl` is the whole strip (owner decision, 10 Dec 2026); `handle` is the optional
+ * name the owner typed in Keep.
+ */
 export interface WallItem {
   id: string;
   imageUrl: string;
   caption: string;
   handle?: string;
   approvedAt: string;
+}
+
+/** Memory Wall review state of one shared strip (frontend proposal Q13). */
+export type WallStatus = "off" | "pending" | "approved" | "rejected";
+
+/**
+ * `POST|GET|PATCH /sessions/{id}/share` (§5 + proposals Q12–Q13): the session's
+ * share link and where its Memory Wall request stands. POST is idempotent.
+ */
+export interface ShareState {
+  slug: string;
+  /** Full public link, `…/s/{slug}`. */
+  url: string;
+  onWall: boolean;
+  wallStatus: WallStatus;
+  /** Optional name under the strip on the wall (≤ 20 characters). */
+  displayName?: string;
+}
+
+/** `PATCH /sessions/{id}/share`. Turning it on (again) sends the strip for review. */
+export interface UpdateShareBody {
+  onWall: boolean;
+  displayName?: string;
+}
+
+/** `GET /shares/{slug}` (§5, shape proposed in Q14): the public strip. */
+export interface SharedStrip {
+  slug: string;
+  /** The latest saved strip PNG. */
+  imageUrl: string;
+  caption?: string;
+  createdAt: string;
+  /** Strips are deleted after 30 days; the link stops working then. */
+  expiresAt: string;
+}
+
+/* ---------- Admin (API_CONTRACT.md §7, phase 6) ---------- */
+
+/** A frame as the admin sees it: unpublished ones too. `thumbnailUrl` is empty until art is uploaded. */
+export interface AdminFrame extends Frame {
+  published: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** `POST /admin/frames` and `PATCH /admin/frames/{id}`; the art goes up separately (proposal Q17). */
+export type AdminFrameBody = Omit<Frame, "thumbnailUrl"> & { published: boolean };
+
+export type ModerationStatus = "pending" | "approved" | "rejected";
+
+/** `GET /admin/wall?status=`: one strip someone switched the wall on for. */
+export interface AdminWallItem {
+  id: string;
+  slug: string;
+  imageUrl: string;
+  caption: string;
+  displayName?: string;
+  status: ModerationStatus;
+  requestedAt: string;
+  decidedAt?: string;
+}
+
+export type TransactionStatus = OrderStatus | "flagged";
+
+/** `GET /admin/transactions?from=&to=` (shape proposed in Q18). */
+export interface Transaction {
+  orderId: string;
+  sessionId: string;
+  amount: number;
+  status: TransactionStatus;
+  itemLabel: string;
+  email: string;
+  createdAt: string;
+  paidAt?: string;
+}
+
+/** Inclusive day range, `YYYY-MM-DD` (local day of the admin). */
+export interface DateRange {
+  from?: string;
+  to?: string;
 }

@@ -1,0 +1,5 @@
+{
+  "_note": "Demo admin for the mock API only (NEXT_PUBLIC_API_MODE=mock). Not a real account; the live backend has its own admins.",
+  "email": "admin@photobooth.test",
+  "password": "darkroom-demo"
+}

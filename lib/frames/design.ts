@@ -26,6 +26,14 @@ export interface StripDesign {
   title?: { text: string; y: number; size: number; color: string };
   sprockets?: { color: string; xs: number[]; w: number; h: number; r: number; pitch: number; from: number; to: number };
   motif?: { motif: FrameMotif; y: number; size: number; color: string };
+  /**
+   * Overlay art from the admin panel (phase 6): a PNG the size of the strip, drawn
+   * over the photos, transparent where the slots are. Preview uses the public
+   * thumbnail; Keep swaps in the full-resolution overlay of a paid session.
+   */
+  overlay?: string;
+  /** The frame prints no caption and no date (its art owns that space). */
+  textless?: boolean;
 }
 
 export function freeDesign(layout: LayoutId, frameColor: FrameColor): StripDesign {
@@ -48,11 +56,14 @@ export function freeDesign(layout: LayoutId, frameColor: FrameColor): StripDesig
 const token = (c: CatalogFrame["color"]) => `var(--color-${c})`;
 
 /**
- * A Premium frame. There is no overlay art yet (dev note 27:1423 expects a PNG
- * per frame), so the frame is drawn from its catalog look: Retro Film as a film
- * strip (Figma 27:1357), the others as a colored strip with their motif.
+ * A Premium frame. A frame with overlay art (uploaded in the admin panel; its
+ * `thumbnailUrl` is set) is drawn from that art. The six launch frames have no art
+ * yet (dev note 27:1423 expects a PNG per frame), so they are drawn from their
+ * catalog look: Retro Film as a film strip (Figma 27:1357), the others as a colored
+ * strip with their motif.
  */
 export function premiumDesign(frame: Frame): StripDesign {
+  if (frame.thumbnailUrl) return overlayDesign(frame);
   const look = frameBySlug(frame.id);
   const film = look?.style === "film";
   const fill = look ? token(look.color) : "var(--color-ink)";
@@ -87,6 +98,29 @@ export function premiumDesign(frame: Frame): StripDesign {
     motif: look ? { motif: look.motif, y: lastSlot + 70, size: 64, color: text } : undefined,
     caption: { y: captionY, size: 46, color: captionColor },
     date: { y: captionY + 55, size: 24, color: text, opacity: 0.85, style: "stamp" },
+  };
+}
+
+/** Default caption color on overlay frames without one (ink reads on most art). */
+const OVERLAY_TEXT = "var(--color-ink)";
+
+/** A frame drawn from its overlay PNG: photos, the art on top, then caption and date. */
+export function overlayDesign(frame: Frame): StripDesign {
+  const lastSlot = frame.slots.reduce((m, s) => Math.max(m, s.y + s.h), 0);
+  const color = frame.caption?.color ?? OVERLAY_TEXT;
+  const captionY = frame.caption?.y ?? lastSlot + 160;
+  return {
+    key: `overlay-${frame.id}-${frame.thumbnailUrl}`,
+    width: 600,
+    height: 1800,
+    inches: { w: 2, h: 6 },
+    slots: frame.slots,
+    fill: "var(--color-cream)",
+    label: `${frame.name} frame`,
+    overlay: frame.thumbnailUrl,
+    textless: frame.caption === null ? true : undefined,
+    caption: { y: captionY, size: 46, color },
+    date: { y: captionY + 55, size: 24, color, opacity: 0.85, style: "stamp" },
   };
 }
 

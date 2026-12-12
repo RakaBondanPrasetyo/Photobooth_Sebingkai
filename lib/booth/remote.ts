@@ -8,6 +8,7 @@ export function toSessionSettings(s: BoothSettings, frame?: Frame | null): Sessi
   const common = {
     filter: s.filter,
     filterIntensity: s.filterIntensity,
+    glow: s.glow || undefined,
     caption: s.caption.trim() || undefined,
     countdown: s.countdown,
     shutterSound: s.shutterSound,
@@ -25,7 +26,8 @@ export async function saveSession(
   settings: BoothSettings,
   frame?: Frame | null,
 ): Promise<{ link: SessionLink; created: boolean }> {
-  const tier: Tier = frame ? "premium" : "free";
+  // A free frame (admin panel) keeps the session Free.
+  const tier: Tier = frame?.tier === "premium" ? "premium" : "free";
   const email = settings.email.trim();
   const body = toSessionSettings(settings, frame);
   const link = getLink();
@@ -46,13 +48,13 @@ export async function saveSession(
     email,
     privacyConsent: true,
   });
-  const next: SessionLink = { id: session.id, token: sessionToken, tier };
+  const next: SessionLink = { id: session.id, token: sessionToken, tier, number: session.number };
   setLink(next);
   return { link: next, created: true };
 }
 
-/** Free booth (phase 3 name). */
-export const saveFreeSession = (api: Api, settings: BoothSettings) => saveSession(api, settings);
+/** Free booth: colors, or a free frame from the admin panel. */
+export const saveFreeSession = (api: Api, settings: BoothSettings, frame?: Frame | null) => saveSession(api, settings, frame);
 
 export type SessionCheck = "ok" | "missing" | "gone" | "unpaid";
 

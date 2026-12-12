@@ -22,6 +22,8 @@ export interface BoothSettings {
   frameId: string | null;
   filter: FilterId;
   filterIntensity: number;
+  /** Glow (beauty) strength 0–100 on top of the filter; 0 = off (owner request, 12 Dec 2026). */
+  glow: number;
   layout: LayoutId;
   caption: string;
   email: string;
@@ -36,6 +38,7 @@ export const DEFAULT_SETTINGS: BoothSettings = {
   frameId: null,
   filter: "warm",
   filterIntensity: 100, // N1
+  glow: 0,
   layout: "1x4",
   caption: "",
   email: "",
@@ -61,12 +64,14 @@ export function sanitizeSettings(raw: unknown): BoothSettings {
   const pick = <T>(value: unknown, allowed: readonly T[], fallback: T): T =>
     allowed.includes(value as T) ? (value as T) : fallback;
   const intensity = Number(r.filterIntensity);
+  const glow = Number(r.glow);
   return {
     booth: pick<BoothId | null>(r.booth, [null, ...BOOTHS.map((b) => b.id)], DEFAULT_SETTINGS.booth),
     frameColor: pick(r.frameColor, FRAME_COLORS.map((c) => c.id), DEFAULT_SETTINGS.frameColor),
     frameId: typeof r.frameId === "string" && /^[a-z0-9-]{1,64}$/.test(r.frameId) ? r.frameId : null,
     filter: pick(r.filter, FILTER_IDS, DEFAULT_SETTINGS.filter),
     filterIntensity: Number.isFinite(intensity) ? Math.round(Math.min(100, Math.max(0, intensity))) : 100,
+    glow: Number.isFinite(glow) ? Math.round(Math.min(100, Math.max(0, glow))) : 0,
     layout: pick(r.layout, LAYOUTS.map((l) => l.id), DEFAULT_SETTINGS.layout),
     caption: typeof r.caption === "string" ? clampCaption(r.caption) : "",
     email: typeof r.email === "string" ? r.email.slice(0, 254) : "",

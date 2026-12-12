@@ -1,5 +1,24 @@
 import { type Api, ApiError, ERROR_CODES } from "../api";
-import type { CreateSessionBody, EmailStatus, Order, PhotoKind, Session, SessionSettings } from "../types";
+import { withoutArt } from "@/lib/admin/frames";
+import { frameSchema } from "@/lib/frames/schema";
+import type {
+  AdminFrame,
+  AdminFrameBody,
+  AdminWallItem,
+  CreateSessionBody,
+  EmailStatus,
+  Frame,
+  Order,
+  PhotoKind,
+  Session,
+  SessionSettings,
+  ShareState,
+  Transaction,
+  WallItem,
+  WallStatus,
+} from "../types";
+import { inRange, MOCK_ADMIN, SAMPLE_TRANSACTIONS, transactionsCsv } from "./admin";
+import { type BlobStore, defaultBlobs } from "./blobs";
 import { MOCK_FRAMES } from "./frames";
 import { readScenario, type Scenario } from "./scenario";
 
@@ -18,12 +37,21 @@ import { readScenario, type Scenario } from "./scenario";
  *
  * Payment demo: an order is paid ~8 s after it is created, as if the QR were
  * scanned. `?mock=unpaid | qris-expire | qris-fail` change that.
+ *
+ * Memory Wall demo: a strip sent to the wall waits for the admin panel
+ * (`/admin/wall`, phase 6). `?mock=wall-auto` approves it ~10 s later instead,
+ * `?mock=wall-reject` rejects it. Uploaded strips and frame art are kept on this
+ * device (IndexedDB) so shared links, the wall and frames show the real picture.
+ *
+ * Admin (phase 6): sign in with the demo account in fixtures/admin-account.json.
+ * The "cookie" is a flag in localStorage. Frames edited there are what
+ * `GET /frames` returns; transactions are the orders made here plus samples.
  */
 
 interface StoredSession {
   session: Session;
   token: string;
-  photos: Record<string, { kind: PhotoKind; complete: boolean }>;
+  photos: Record<string, { kind: PhotoKind; complete: boolean; completedAt?: number }>;
   email?: { queuedAt: number; fail: boolean; sentAt?: string };
 }
 
@@ -35,9 +63,36 @@ interface StoredOrder {
   outcome: "paid" | "failed";
 }
 
+interface StoredShare {
+  slug: string;
+  createdAt: number;
+  onWall: boolean;
+  displayName?: string;
+  /** Last time it was sent for review. */
+  requestedAt?: number;
+  /** When the review is (or will be) decided, and how. null = waiting for an admin. */
+  decideAt: number | null;
+  outcome: "approved" | "rejected";
+}
+
+interface StoredFrame {
+  frame: Omit<Frame, "thumbnailUrl">;
+  published: boolean;
+  /** Blob key of the uploaded art. */
+  overlayKey?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 interface Db {
   sessions: Record<string, StoredSession>;
   orders?: Record<string, StoredOrder>;
+  /** By session id. */
+  shares?: Record<string, StoredShare>;
+  /** Last session number handed out (file names, Q23). */
+  sessionCount?: number;
+  /** Frames as managed in the admin panel (seeded with the six launch frames). */
+  frames?: StoredFrame[];
 }
 
 export interface MockOptions {
@@ -46,9 +101,16 @@ export interface MockOptions {
   /** Network latency in ms (0 in tests). */
   latency?: number;
   scenario?: () => Scenario | null;
+  /** Uploaded files (default: IndexedDB in the browser, memory elsewhere). */
+  blobs?: BlobStore;
+  /** Origin of share links (default: the page's origin). */
+  origin?: string;
 }
 
 const DB_KEY = "photobooth.mock-api.v1";
+/** Stands in for the admin's httpOnly session cookie. */
+const ADMIN_KEY = "photobooth.mock-admin.v1";
+const SEEDED_AT = Date.UTC(2026, 10, 30);
 /** How long the mock "email worker" takes to deliver (or fail). */
 export const EMAIL_DELAY_MS = 1500;
 const CAPTION_MAX = 30;
@@ -60,6 +122,12 @@ export const QRIS_TTL_MS = 5 * 60 * 1000;
 export const PAY_AFTER_MS = 8000;
 export const FAIL_AFTER_MS = 6000;
 const EXPIRE_DEMO_MS = 20000;
+/** The mock "admin" approves a wall request after this long (rejects after the shorter one). */
+export const WALL_APPROVE_MS = 10000;
+export const WALL_REJECT_MS = 6000;
+/** Saved strips (and so their share links) live 30 days. */
+export const SHARE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const NAME_MAX = 20;
 
 /** A plausible (not payable) QRIS payload: EMVCo tags, ID, amount, merchant. */
 function fakeQris(orderId: string, amount: number) {
@@ -85,6 +153,19 @@ export function createMockApi(opts: MockOptions = {}): Api {
   const storage = opts.storage ?? (typeof window === "undefined" ? memoryStorage() : window.localStorage);
   const now = opts.now ?? Date.now;
   const scenario = opts.scenario ?? readScenario;
+  const blobs = opts.blobs ?? defaultBlobs();
+  const origin = () => opts.origin ?? (typeof window === "undefined" ? "http://localhost:3000" : window.location.origin);
+  /** One object URL per stored file, so pictures aren't re-created on every call. */
+  const urls = new Map<string, string>();
+  async function blobUrl(photoId: string): Promise<string | null> {
+    const cached = urls.get(photoId);
+    if (cached) return cached;
+    const blob = await blobs.get(photoId);
+    if (!blob) return null;
+    const url = URL.createObjectURL(blob);
+    urls.set(photoId, url);
+    return url;
+  }
 
   const load = (): Db => {
     try {
@@ -133,6 +214,121 @@ export function createMockApi(opts: MockOptions = {}): Api {
     return { status: "sent", sentAt: s.email.sentAt ?? new Date(s.email.queuedAt + EMAIL_DELAY_MS).toISOString() };
   }
 
+  /** The newest completed strip of a session (a retake uploads a new one). */
+  function latestStrip(s: StoredSession): string | null {
+    let best: [string, number] | null = null;
+    for (const [id, p] of Object.entries(s.photos))
+      if (p.kind === "strip_png" && p.complete && (!best || (p.completedAt ?? 0) >= best[1])) best = [id, p.completedAt ?? 0];
+    return best?.[0] ?? null;
+  }
+
+  function wallStatus(sh: StoredShare): WallStatus {
+    if (!sh.onWall) return "off";
+    if (sh.decideAt !== null && now() >= sh.decideAt) return sh.outcome;
+    return "pending";
+  }
+
+  /** Sent (again) for review: waits for an admin, unless a demo scenario decides it. */
+  function requestReview(sh: StoredShare) {
+    const sc = scenario();
+    sh.requestedAt = now();
+    sh.outcome = sc === "wall-reject" ? "rejected" : "approved";
+    sh.decideAt = sc === "wall-auto" ? now() + WALL_APPROVE_MS : sc === "wall-reject" ? now() + WALL_REJECT_MS : null;
+  }
+
+  /* ----- Frames (admin-managed) ----- */
+
+  function framesOf(db: Db): StoredFrame[] {
+    db.frames ??= MOCK_FRAMES.map((f) => ({
+      frame: withoutArt(f),
+      published: true,
+      createdAt: SEEDED_AT,
+      updatedAt: SEEDED_AT,
+    }));
+    return db.frames;
+  }
+
+  async function publicFrame(sf: StoredFrame): Promise<Frame> {
+    return { ...sf.frame, thumbnailUrl: (sf.overlayKey && (await blobUrl(sf.overlayKey))) || "" };
+  }
+
+  async function adminFrame(sf: StoredFrame): Promise<AdminFrame> {
+    return {
+      ...(await publicFrame(sf)),
+      published: sf.published,
+      createdAt: new Date(sf.createdAt).toISOString(),
+      updatedAt: new Date(sf.updatedAt).toISOString(),
+    };
+  }
+
+  /** Same rules as frame.json (lib/frames/schema); the art is uploaded separately. */
+  function checkFrame(body: AdminFrameBody) {
+    const r = frameSchema.safeParse({ ...body, overlay: "art" });
+    if (!r.success) {
+      const issue = r.error.issues[0];
+      const where = issue.path.length ? `${issue.path.join(".")}: ` : "";
+      throw new ApiError(400, ERROR_CODES.validation, `${where}${issue.message}`);
+    }
+  }
+
+  function adminGuard() {
+    if (!storage.getItem(ADMIN_KEY)) throw new ApiError(401, ERROR_CODES.unauthorized, "Please sign in again.");
+  }
+
+  /* ----- Admin: wall ----- */
+
+  async function adminWallItem(db: Db, sessionId: string, sh: StoredShare): Promise<AdminWallItem | null> {
+    const status = wallStatus(sh);
+    if (status === "off") return null;
+    const s = db.sessions[sessionId];
+    const photoId = s && latestStrip(s);
+    const imageUrl = photoId && (await blobUrl(photoId));
+    if (!imageUrl) return null;
+    return {
+      id: `wall_${sh.slug}`,
+      slug: sh.slug,
+      imageUrl,
+      caption: s.session.settings.caption ?? "",
+      displayName: sh.displayName,
+      status,
+      requestedAt: new Date(sh.requestedAt ?? sh.createdAt).toISOString(),
+      decidedAt: status === "pending" || sh.decideAt === null ? undefined : new Date(sh.decideAt).toISOString(),
+    };
+  }
+
+  /* ----- Admin: transactions ----- */
+
+  function transactions(db: Db): Transaction[] {
+    const real = Object.values(db.orders ?? {}).map((o): Transaction => {
+      const order = settle(db, o);
+      return {
+        orderId: order.orderId,
+        sessionId: order.sessionId,
+        amount: order.amount,
+        status: order.status,
+        itemLabel: order.itemLabel,
+        email: db.sessions[order.sessionId]?.session.email ?? "",
+        createdAt: new Date(o.createdAt).toISOString(),
+        paidAt: order.status === "paid" && o.settleAt !== null ? new Date(o.settleAt).toISOString() : undefined,
+      };
+    });
+    return [...real, ...SAMPLE_TRANSACTIONS].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  const shareState = (sh: StoredShare): ShareState => ({
+    slug: sh.slug,
+    url: `${origin()}/s/${sh.slug}`,
+    onWall: sh.onWall,
+    wallStatus: wallStatus(sh),
+    displayName: sh.displayName,
+  });
+
+  function shareOf(db: Db, id: string): StoredShare {
+    const sh = db.shares?.[id];
+    if (!sh) throw new ApiError(404, ERROR_CODES.shareNotFound, "This strip doesn't have a share link yet.");
+    return sh;
+  }
+
   /** Settles the order by time (the stand-in for Midtrans + webhook). */
   function settle(db: Db, o: StoredOrder): Order {
     const t = now();
@@ -153,7 +349,9 @@ export function createMockApi(opts: MockOptions = {}): Api {
   return {
     async getFrames(query) {
       await net();
-      return { frames: MOCK_FRAMES.filter((f) => !query?.tier || f.tier === query.tier) };
+      const db = load();
+      const shown = framesOf(db).filter((sf) => sf.published && (!query?.tier || sf.frame.tier === query.tier));
+      return { frames: await Promise.all(shown.map(publicFrame)) };
     },
 
     async createOrder(id, token) {
@@ -165,7 +363,7 @@ export function createMockApi(opts: MockOptions = {}): Api {
         throw new ApiError(409, "ALREADY_PAID", "This session is already paid.");
       const sc = scenario();
       const t = now();
-      const frame = MOCK_FRAMES.find((f) => f.id === s.session.settings.frameId);
+      const frame = framesOf(db).find((sf) => sf.frame.id === s.session.settings.frameId)?.frame;
       const orderId = randomId("ord");
       const order: Order = {
         orderId,
@@ -208,8 +406,10 @@ export function createMockApi(opts: MockOptions = {}): Api {
       if (!body.email) throw new ApiError(400, ERROR_CODES.validation, "Add an email so we can send your strip.");
       validate(body.settings, body.email);
       const db = load();
+      db.sessionCount = (db.sessionCount ?? 0) + 1;
       const session: Session = {
         id: randomId("ses"),
+        number: db.sessionCount,
         tier: body.tier,
         mode: body.mode,
         booth: body.booth,
@@ -271,6 +471,9 @@ export function createMockApi(opts: MockOptions = {}): Api {
       await net();
       if (!uploadUrl.startsWith(UPLOAD_PREFIX) || !file.size || scenario() === "upload-fail")
         throw new ApiError(500, ERROR_CODES.uploadFailed, "We couldn't save your strip. Please try again.");
+      const photoId = uploadUrl.slice(uploadUrl.lastIndexOf("/") + 1);
+      // Storage refused (private mode, quota): the strip still counts as saved.
+      await blobs.put(photoId, file).catch(() => undefined);
     },
 
     async completeUpload(id, token, photoId) {
@@ -280,6 +483,10 @@ export function createMockApi(opts: MockOptions = {}): Api {
       const photo = s.photos[photoId];
       if (!photo) throw new ApiError(404, "PHOTO_NOT_FOUND", "We couldn't find that upload. Please try again.");
       photo.complete = true;
+      photo.completedAt = now();
+      // A retake changes the picture on the wall, so it is reviewed again (Q15).
+      const sh = db.shares?.[id];
+      if (photo.kind === "strip_png" && sh?.onWall) requestReview(sh);
       if (photo.kind === "strip_png" && (s.session.status === "draft" || s.session.status === "active"))
         s.session = { ...s.session, status: "completed" };
       save(db);
@@ -302,6 +509,242 @@ export function createMockApi(opts: MockOptions = {}): Api {
       const status = emailStatus(s);
       if (!status) throw new ApiError(404, "EMAIL_NOT_FOUND", "No email has been sent for this strip yet.");
       return status;
+    },
+
+    async createShare(id, token) {
+      await net();
+      const db = load();
+      const s = authorized(db, id, token);
+      if (!latestStrip(s)) throw new ApiError(409, "NO_STRIP", "Your strip isn't saved yet, so there's nothing to share.");
+      db.shares ??= {};
+      // Idempotent: one link per session; a retake keeps the link and shows the new strip.
+      const sh = (db.shares[id] ??= {
+        slug: randomId("s").slice(2, 8),
+        createdAt: now(),
+        onWall: false,
+        decideAt: null,
+        outcome: "approved",
+      });
+      save(db);
+      return shareState(sh);
+    },
+
+    async getShareState(id, token) {
+      await net();
+      const db = load();
+      authorized(db, id, token);
+      return shareState(shareOf(db, id));
+    },
+
+    async updateShare(id, token, body) {
+      await net();
+      const db = load();
+      authorized(db, id, token);
+      const sh = shareOf(db, id);
+      const name = body.displayName?.trim() || undefined;
+      if (name && name.length > NAME_MAX)
+        throw new ApiError(400, ERROR_CODES.validation, `Names can be up to ${NAME_MAX} characters.`);
+      if (!body.onWall) {
+        sh.onWall = false;
+        sh.decideAt = null;
+      } else if (!sh.onWall || name !== sh.displayName) {
+        // A new (or changed) request goes back to review.
+        sh.onWall = true;
+        sh.displayName = name;
+        requestReview(sh);
+      }
+      save(db);
+      return shareState(sh);
+    },
+
+    async getShare(slug) {
+      await net();
+      const db = load();
+      const entry = Object.entries(db.shares ?? {}).find(([, sh]) => sh.slug === slug);
+      const gone = () => new ApiError(404, ERROR_CODES.shareNotFound, "We couldn't find this strip. The link may be mistyped.");
+      if (!entry) throw gone();
+      const [sessionId, sh] = entry;
+      const s = db.sessions[sessionId];
+      const photoId = s && latestStrip(s);
+      if (now() - sh.createdAt > SHARE_TTL_MS)
+        throw new ApiError(410, ERROR_CODES.shareExpired, "This strip was shared more than 30 days ago, so it has been deleted.");
+      const imageUrl = photoId && (await blobUrl(photoId));
+      if (!imageUrl) throw gone();
+      return {
+        share: {
+          slug,
+          imageUrl,
+          caption: s.session.settings.caption || undefined,
+          createdAt: new Date(sh.createdAt).toISOString(),
+          expiresAt: new Date(sh.createdAt + SHARE_TTL_MS).toISOString(),
+        },
+      };
+    },
+
+    async getWall(limit) {
+      await net();
+      const db = load();
+      const approved = Object.entries(db.shares ?? {})
+        .filter(([, sh]) => wallStatus(sh) === "approved")
+        .sort(([, a], [, b]) => (b.decideAt ?? 0) - (a.decideAt ?? 0));
+      const items: WallItem[] = [];
+      for (const [sessionId, sh] of approved) {
+        if (items.length >= limit) break;
+        const s = db.sessions[sessionId];
+        const photoId = s && latestStrip(s);
+        const imageUrl = photoId && (await blobUrl(photoId));
+        if (!imageUrl) continue;
+        items.push({
+          id: `wall_${sh.slug}`,
+          imageUrl,
+          caption: s.session.settings.caption ?? "",
+          handle: sh.displayName,
+          approvedAt: new Date(sh.decideAt!).toISOString(),
+        });
+      }
+      return { items };
+    },
+
+    async getFrameOverlay(id, token, frameId) {
+      await net();
+      const db = load();
+      const s = authorized(db, id, token);
+      const sf = framesOf(db).find((f) => f.frame.id === frameId);
+      // Free frames are free for every session; Premium art only after payment (T2, Q24).
+      const paid = s.session.tier === "premium" && (s.session.status === "active" || s.session.status === "completed");
+      if (sf?.frame.tier !== "free" && !paid) throw new ApiError(402, ERROR_CODES.paymentRequired, "This Premium session isn't paid yet.");
+      const overlayUrl = sf?.overlayKey && (await blobUrl(sf.overlayKey));
+      if (!overlayUrl) throw new ApiError(404, "OVERLAY_NOT_FOUND", "This frame has no art to download.");
+      return { overlayUrl, expiresAt: new Date(now() + 60 * 60 * 1000).toISOString() };
+    },
+
+    async adminLogin(email, password) {
+      await net();
+      if (email.trim().toLowerCase() !== MOCK_ADMIN.email || password !== MOCK_ADMIN.password)
+        throw new ApiError(401, "INVALID_LOGIN", "That email and password don't match.");
+      storage.setItem(ADMIN_KEY, MOCK_ADMIN.email);
+    },
+
+    async adminLogout() {
+      await net();
+      storage.setItem(ADMIN_KEY, "");
+    },
+
+    async adminMe() {
+      await net();
+      adminGuard();
+      return { email: storage.getItem(ADMIN_KEY)! };
+    },
+
+    async adminListFrames() {
+      await net();
+      adminGuard();
+      const db = load();
+      const frames = await Promise.all(framesOf(db).map(adminFrame));
+      save(db);
+      return { frames };
+    },
+
+    async adminCreateFrame(body) {
+      await net();
+      adminGuard();
+      checkFrame(body);
+      const db = load();
+      const list = framesOf(db);
+      if (list.some((sf) => sf.frame.id === body.id))
+        throw new ApiError(409, "FRAME_EXISTS", `A frame with the id "${body.id}" already exists.`);
+      const { published, ...frame } = body;
+      const sf: StoredFrame = { frame, published, createdAt: now(), updatedAt: now() };
+      list.push(sf);
+      save(db);
+      return { frame: await adminFrame(sf) };
+    },
+
+    async adminUpdateFrame(id, body) {
+      await net();
+      adminGuard();
+      if (body.id !== id) throw new ApiError(400, ERROR_CODES.validation, "A frame's id can't change.");
+      checkFrame(body);
+      const db = load();
+      const sf = framesOf(db).find((f) => f.frame.id === id);
+      if (!sf) throw new ApiError(404, "FRAME_NOT_FOUND", "This frame doesn't exist any more.");
+      const { published, ...frame } = body;
+      Object.assign(sf, { frame, published, updatedAt: now() });
+      save(db);
+      return { frame: await adminFrame(sf) };
+    },
+
+    async adminDeleteFrame(id) {
+      await net();
+      adminGuard();
+      const db = load();
+      db.frames = framesOf(db).filter((sf) => sf.frame.id !== id);
+      save(db);
+    },
+
+    async adminUploadOverlay(id, png) {
+      await net();
+      adminGuard();
+      if (png.type !== "image/png" || !png.size || png.size > 15 * 1024 * 1024)
+        throw new ApiError(400, ERROR_CODES.validation, "Frame art must be a PNG under 15 MB.");
+      const db = load();
+      const sf = framesOf(db).find((f) => f.frame.id === id);
+      if (!sf) throw new ApiError(404, "FRAME_NOT_FOUND", "This frame doesn't exist any more.");
+      const key = `overlay_${id}_${now()}`;
+      await blobs.put(key, png);
+      Object.assign(sf, { overlayKey: key, updatedAt: now() });
+      save(db);
+      return { frame: await adminFrame(sf) };
+    },
+
+    async adminListWall(status) {
+      await net();
+      adminGuard();
+      const db = load();
+      const items = (
+        await Promise.all(Object.entries(db.shares ?? {}).map(([sessionId, sh]) => adminWallItem(db, sessionId, sh)))
+      ).filter((i): i is AdminWallItem => !!i && (!status || i.status === status));
+      // The queue is first come, first served; decided strips are newest first.
+      items.sort((a, b) =>
+        a.status === "pending" && b.status === "pending"
+          ? a.requestedAt.localeCompare(b.requestedAt)
+          : (b.decidedAt ?? b.requestedAt).localeCompare(a.decidedAt ?? a.requestedAt),
+      );
+      return { items };
+    },
+
+    async adminSetWallStatus(id, status) {
+      await net();
+      adminGuard();
+      const db = load();
+      const entry = Object.entries(db.shares ?? {}).find(([, sh]) => `wall_${sh.slug}` === id && sh.onWall);
+      if (!entry) throw new ApiError(404, "WALL_ITEM_NOT_FOUND", "This strip is no longer on the wall list.");
+      const [sessionId, sh] = entry;
+      sh.outcome = status;
+      sh.decideAt = now();
+      save(db);
+      const item = await adminWallItem(db, sessionId, sh);
+      if (!item) throw new ApiError(404, "WALL_ITEM_NOT_FOUND", "This strip is no longer on the wall list.");
+      return { item };
+    },
+
+    async adminListTransactions(range) {
+      await net();
+      adminGuard();
+      const db = load();
+      const list = transactions(db).filter((t) => inRange(t.createdAt, range));
+      save(db);
+      return { transactions: list };
+    },
+
+    async adminExportTransactions(range, format) {
+      await net();
+      adminGuard();
+      if (format === "xlsx")
+        throw new ApiError(501, ERROR_CODES.exportUnavailable, "XLSX comes from the server. In this demo, download the CSV (Excel opens it too).");
+      const db = load();
+      const csv = transactionsCsv(transactions(db).filter((t) => inRange(t.createdAt, range)));
+      return new Blob([csv], { type: "text/csv;charset=utf-8" });
     },
   };
 }

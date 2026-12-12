@@ -14,6 +14,9 @@ export const SCENARIOS = {
   unpaid: "Premium: the QRIS is never paid",
   "qris-expire": "Premium: the QRIS expires after ~20 s without payment",
   "qris-fail": "Premium: the payment fails after ~6 s",
+  "wall-auto": "Memory Wall: a strip sent to the wall is approved ~10 s later (no admin needed)",
+  "wall-pending": "Memory Wall: a strip stays waiting for review (the default since the admin panel exists)",
+  "wall-reject": "Memory Wall: a strip sent to the wall is rejected after ~6 s",
 } as const;
 
 export type Scenario = keyof typeof SCENARIOS;

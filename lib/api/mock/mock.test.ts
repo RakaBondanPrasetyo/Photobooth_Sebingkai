@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { ApiError } from "../api";
-import type { CreateSessionBody } from "../types";
-import { createMockApi, EMAIL_DELAY_MS } from ".";
+import type { AdminFrameBody, CreateSessionBody } from "../types";
+import { createMockApi, EMAIL_DELAY_MS, PAY_AFTER_MS, SHARE_TTL_MS, WALL_APPROVE_MS, WALL_REJECT_MS } from ".";
+import { MOCK_ADMIN } from "./admin";
+import { frameBody } from "@/lib/admin/frames";
+import { memoryBlobs } from "./blobs";
 import type { Scenario } from "./scenario";
 
 const body: CreateSessionBody = {
@@ -18,7 +21,9 @@ function setup() {
   const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
   let time = Date.UTC(2026, 11, 2);
   let scenario: Scenario | null = null;
-  const make = () => createMockApi({ storage, latency: 0, now: () => time, scenario: () => scenario });
+  const blobs = memoryBlobs();
+  const make = () =>
+    createMockApi({ storage, blobs, origin: "https://photobooth.test", latency: 0, now: () => time, scenario: () => scenario });
   return {
     api: make(),
     /** A second instance on the same storage = the page after a refresh. */
@@ -136,5 +141,204 @@ describe("mock API · scenarios", () => {
     expect((gone as ApiError).sessionGone).toBe(true);
     t.setScenario("offline");
     expect(await code(t.api.getSession(session.id, sessionToken))).toBe("NETWORK_ERROR");
+  });
+});
+
+describe("mock API · share and Memory Wall", () => {
+  let t: ReturnType<typeof setup>;
+  // These tests play the reviewer with ?mock=wall-auto; the admin panel tests do it by hand.
+  beforeEach(() => {
+    t = setup();
+    t.setScenario("wall-auto");
+  });
+
+  async function saved() {
+    const { session, sessionToken } = await t.api.createSession(body);
+    await uploadStrip(t.api, session.id, sessionToken);
+    return { id: session.id, token: sessionToken };
+  }
+
+  it("needs a saved strip, then gives one link per session", async () => {
+    const { session, sessionToken } = await t.api.createSession(body);
+    expect(await code(t.api.createShare(session.id, sessionToken))).toBe("NO_STRIP");
+    await uploadStrip(t.api, session.id, sessionToken);
+    const a = await t.api.createShare(session.id, sessionToken);
+    expect(a).toMatchObject({ onWall: false, wallStatus: "off" });
+    expect(a.url).toBe(`https://photobooth.test/s/${a.slug}`);
+    expect((await t.reload().createShare(session.id, sessionToken)).slug).toBe(a.slug);
+  });
+
+  it("shows the shared strip publicly, with its caption, for 30 days", async () => {
+    const { id, token } = await saved();
+    const { slug } = await t.api.createShare(id, token);
+    const { share } = await t.api.getShare(slug);
+    expect(share).toMatchObject({ slug, caption: "dua kota" });
+    expect(share.imageUrl).toMatch(/^blob:/);
+    expect(await code(t.api.getShare("nope"))).toBe("SHARE_NOT_FOUND");
+    t.tick(SHARE_TTL_MS + 1);
+    expect(await code(t.api.getShare(slug))).toBe("SHARE_EXPIRED");
+  });
+
+  it("keeps the wall empty until the strip is approved, then lists it with its name", async () => {
+    const { id, token } = await saved();
+    await t.api.createShare(id, token);
+    const on = await t.api.updateShare(id, token, { onWall: true, displayName: "  Raka  " });
+    expect(on).toMatchObject({ onWall: true, wallStatus: "pending", displayName: "Raka" });
+    expect((await t.api.getWall(12)).items).toEqual([]);
+    t.tick(WALL_APPROVE_MS);
+    expect((await t.api.getShareState(id, token)).wallStatus).toBe("approved");
+    const { items } = await t.api.getWall(12);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ caption: "dua kota", handle: "Raka" });
+  });
+
+  it("turning it off takes the strip off the wall; a new name goes back to review", async () => {
+    const { id, token } = await saved();
+    await t.api.createShare(id, token);
+    await t.api.updateShare(id, token, { onWall: true });
+    t.tick(WALL_APPROVE_MS);
+    expect((await t.api.updateShare(id, token, { onWall: false })).wallStatus).toBe("off");
+    expect((await t.api.getWall(12)).items).toEqual([]);
+    await t.api.updateShare(id, token, { onWall: true });
+    t.tick(WALL_APPROVE_MS);
+    expect((await t.api.updateShare(id, token, { onWall: true, displayName: "Ayu" })).wallStatus).toBe("pending");
+  });
+
+  it("a retake after approval sends the new strip back to review", async () => {
+    const { id, token } = await saved();
+    await t.api.createShare(id, token);
+    await t.api.updateShare(id, token, { onWall: true });
+    t.tick(WALL_APPROVE_MS);
+    await uploadStrip(t.api, id, token);
+    expect((await t.api.getShareState(id, token)).wallStatus).toBe("pending");
+    t.tick(WALL_APPROVE_MS);
+    expect((await t.api.getShareState(id, token)).wallStatus).toBe("approved");
+  });
+
+  it("validates the name and the session's token", async () => {
+    const { id, token } = await saved();
+    await t.api.createShare(id, token);
+    expect(await code(t.api.updateShare(id, token, { onWall: true, displayName: "x".repeat(21) }))).toBe("VALIDATION_ERROR");
+    expect(await code(t.api.updateShare(id, "tok_wrong", { onWall: true }))).toBe("UNAUTHORIZED");
+  });
+
+  it("without wall-auto a strip waits for an admin; wall-reject rejects it", async () => {
+    const { id, token } = await saved();
+    await t.api.createShare(id, token);
+    t.setScenario(null);
+    await t.api.updateShare(id, token, { onWall: true });
+    t.tick(WALL_APPROVE_MS * 10);
+    expect((await t.api.getShareState(id, token)).wallStatus).toBe("pending");
+    t.setScenario("wall-reject");
+    await t.api.updateShare(id, token, { onWall: false });
+    await t.api.updateShare(id, token, { onWall: true });
+    t.tick(WALL_REJECT_MS);
+    expect((await t.api.getShareState(id, token)).wallStatus).toBe("rejected");
+    expect((await t.api.getWall(12)).items).toEqual([]);
+  });
+});
+
+describe("mock API · admin", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(async () => {
+    t = setup();
+    await t.api.adminLogin(MOCK_ADMIN.email, MOCK_ADMIN.password);
+  });
+
+  const art = new Blob([new Uint8Array(20)], { type: "image/png" });
+  const newFrame: AdminFrameBody = {
+    id: "sakura-spring",
+    name: "Sakura Spring",
+    category: "seasonal",
+    tag: "new",
+    tier: "premium",
+    layout: "1x4",
+    slots: [0, 1, 2, 3].map((i) => ({ x: 40, y: 40 + i * 380, w: 520, h: 350 })),
+    caption: { font: "Fraunces Italic", color: "#b5372d", y: 1660 },
+    published: false,
+  };
+
+  it("signs in with the demo account only, and guards every admin call", async () => {
+    expect(await t.api.adminMe()).toEqual({ email: MOCK_ADMIN.email });
+    await t.api.adminLogout();
+    expect(await code(t.api.adminMe())).toBe("UNAUTHORIZED");
+    expect(await code(t.api.adminListFrames())).toBe("UNAUTHORIZED");
+    expect(await code(t.api.adminLogin(MOCK_ADMIN.email, "wrong"))).toBe("INVALID_LOGIN");
+  });
+
+  it("starts with the six launch frames, all published", async () => {
+    const { frames } = await t.api.adminListFrames();
+    expect(frames.map((f) => f.id)).toContain("retro-film");
+    expect(frames).toHaveLength(6);
+    expect(frames.every((f) => f.published && f.thumbnailUrl === "")).toBe(true);
+  });
+
+  it("a new frame stays hidden from the booth until published, then shows with its art", async () => {
+    await t.api.adminCreateFrame(newFrame);
+    expect((await t.api.getFrames({ tier: "premium" })).frames.map((f) => f.id)).not.toContain("sakura-spring");
+    const { frame } = await t.api.adminUploadOverlay("sakura-spring", art);
+    expect(frame.thumbnailUrl).toMatch(/^blob:/);
+    await t.api.adminUpdateFrame("sakura-spring", { ...newFrame, published: true });
+    const shown = (await t.api.getFrames({ tier: "premium" })).frames.find((f) => f.id === "sakura-spring");
+    expect(shown).toMatchObject({ name: "Sakura Spring", thumbnailUrl: frame.thumbnailUrl });
+  });
+
+  it("validates frames like frame.json and keeps ids unique", async () => {
+    expect(await code(t.api.adminCreateFrame({ ...newFrame, layout: "2x2", slots: newFrame.slots.slice(0, 3) }))).toBe("VALIDATION_ERROR");
+    expect(await code(t.api.adminCreateFrame({ ...newFrame, slots: [{ x: 500, y: 0, w: 200, h: 100 }], layout: "1x1" }))).toBe("VALIDATION_ERROR");
+    expect(await code(t.api.adminCreateFrame({ ...newFrame, id: "retro-film" }))).toBe("FRAME_EXISTS");
+    expect(await code(t.api.adminUploadOverlay("retro-film", new Blob(["x"], { type: "image/jpeg" })))).toBe("VALIDATION_ERROR");
+  });
+
+  it("unpublishing or deleting a frame takes it out of the booth", async () => {
+    const retro = (await t.api.adminListFrames()).frames.find((f) => f.id === "retro-film")!;
+    await t.api.adminUpdateFrame("retro-film", { ...frameBody(retro), published: false });
+    expect((await t.api.getFrames()).frames.map((f) => f.id)).not.toContain("retro-film");
+    await t.api.adminDeleteFrame("prom-night");
+    expect((await t.api.adminListFrames()).frames.map((f) => f.id)).not.toContain("prom-night");
+  });
+
+  it("moderates the wall: pending queue → approve shows it, take down hides it", async () => {
+    const { session, sessionToken } = await t.api.createSession(body);
+    await uploadStrip(t.api, session.id, sessionToken);
+    await t.api.createShare(session.id, sessionToken);
+    await t.api.updateShare(session.id, sessionToken, { onWall: true, displayName: "Raka" });
+    const [item] = (await t.api.adminListWall("pending")).items;
+    expect(item).toMatchObject({ status: "pending", displayName: "Raka", caption: "dua kota" });
+    await t.api.adminSetWallStatus(item.id, "approved");
+    expect((await t.api.getShareState(session.id, sessionToken)).wallStatus).toBe("approved");
+    expect((await t.api.getWall(12)).items).toHaveLength(1);
+    expect((await t.api.adminListWall("pending")).items).toEqual([]);
+    await t.api.adminSetWallStatus(item.id, "rejected");
+    expect((await t.api.getWall(12)).items).toEqual([]);
+  });
+
+  it("lists transactions by day, including orders made here, and exports CSV only", async () => {
+    const all = (await t.api.adminListTransactions({})).transactions;
+    expect(all.length).toBeGreaterThanOrEqual(36);
+    expect(all.some((x) => x.status === "flagged")).toBe(true);
+    const one = (await t.api.adminListTransactions({ from: "2026-11-20", to: "2026-11-25" })).transactions;
+    expect(one.length).toBeGreaterThan(0);
+    expect(one.length).toBeLessThan(all.length);
+    const csv = await (await t.api.adminExportTransactions({}, "csv")).text();
+    expect(csv.split("\n")[0]).toBe("order_id,session_id,created_at,paid_at,status,amount_idr,item,email");
+    expect(await code(t.api.adminExportTransactions({}, "xlsx"))).toBe("EXPORT_UNAVAILABLE");
+  });
+
+  it("gives the full frame art only to a paid Premium session", async () => {
+    await t.api.adminCreateFrame({ ...newFrame, published: true });
+    await t.api.adminUploadOverlay("sakura-spring", art);
+    const { session, sessionToken } = await t.api.createSession({
+      ...body,
+      booth: "premium",
+      tier: "premium",
+      settings: { ...body.settings, frameId: "sakura-spring" },
+    });
+    expect(await code(t.api.getFrameOverlay(session.id, sessionToken, "sakura-spring"))).toBe("PAYMENT_REQUIRED");
+    const { order } = await t.api.createOrder(session.id, sessionToken);
+    expect(order.itemLabel).toBe("Premium session · Sakura Spring");
+    t.tick(PAY_AFTER_MS);
+    await t.api.getOrder(order.orderId, sessionToken);
+    expect((await t.api.getFrameOverlay(session.id, sessionToken, "sakura-spring")).overlayUrl).toMatch(/^blob:/);
   });
 });

@@ -73,3 +73,33 @@ describe("fitCaptionSize", () => {
     expect(measure(text)(size)).toBeLessThanOrEqual(d.width - 60);
   });
 });
+
+describe("overlayDesign", () => {
+  const frame = {
+    id: "sakura",
+    name: "Sakura",
+    category: "seasonal" as const,
+    tier: "premium" as const,
+    layout: "1x4",
+    slots: [0, 1, 2, 3].map((i) => ({ x: 40, y: 40 + i * 380, w: 520, h: 350 })),
+    caption: { font: "Fraunces Italic", color: "#b5372d", y: 1660 },
+    thumbnailUrl: "blob:sakura",
+  };
+
+  it("frames with art are drawn from the art, with the frame's caption spot", () => {
+    const d = premiumDesign(frame);
+    expect(d.overlay).toBe("blob:sakura");
+    expect(d.slots).toBe(frame.slots);
+    expect(d.caption).toMatchObject({ y: 1660, color: "#b5372d" });
+    expect(d.date.y).toBe(1715);
+    expect(d.textless).toBeUndefined();
+  });
+
+  it("no caption in frame.json = no caption and no date", () => {
+    expect(premiumDesign({ ...frame, caption: null }).textless).toBe(true);
+  });
+
+  it("frames without art keep their drawn catalog look", () => {
+    expect(premiumDesign({ ...frame, id: "retro-film", thumbnailUrl: "" }).overlay).toBeUndefined();
+  });
+});
