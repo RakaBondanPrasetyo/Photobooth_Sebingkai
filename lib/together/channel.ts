@@ -3,9 +3,8 @@ import type { Role } from "./link";
 
 /**
  * The room's realtime line between host and guest (API_CONTRACT.md §6, K28).
- * Live: Supabase Realtime channel `room:{code}` (wired in phase 8 when the backend
- * provides the project). Mock: a BroadcastChannel, so two tabs of the same browser
- * play host and guest (owner decision, 12 Dec 2026).
+ * Live: Supabase Realtime channel `room:{code}` (phase 8b). Mock: a BroadcastChannel,
+ * so two tabs of the same browser play host and guest (owner decision, 12 Dec 2026).
  *
  * Messages are small JSON events; video goes over WebRTC (phase 7b), not here.
  */
@@ -71,7 +70,60 @@ export function broadcastChannel(code: string, role: Role): RoomChannel {
   };
 }
 
-/** The line for this room. Mock until the backend's Supabase project exists (phase 8). */
+/**
+ * Live line: a public Supabase Realtime broadcast channel `room:{code}` (API_CONTRACT §6).
+ * The client library loads only here; events sent before the channel is up wait in a queue.
+ */
+export function supabaseChannel(code: string, role: Role, url: string, anonKey: string): RoomChannel {
+  const handlers = new Set<(e: RoomEvent) => void>();
+  let queue: RoomEvent[] | null = [];
+  let closed = false;
+  let channel: import("@supabase/supabase-js").RealtimeChannel | null = null;
+  let client: import("@supabase/supabase-js").SupabaseClient | null = null;
+
+  const post = (e: RoomEvent) => void channel?.send({ type: "broadcast", event: "room", payload: e });
+
+  void import("@supabase/supabase-js").then(({ createClient }) => {
+    if (closed) return;
+    client = createClient(url, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      // ICE candidates come in bursts; the default (10/s) would drop some.
+      realtime: { params: { eventsPerSecond: 40 } },
+    });
+    channel = client
+      .channel(`room:${code}`, { config: { broadcast: { self: false, ack: false } } })
+      .on("broadcast", { event: "room" }, ({ payload }) => {
+        const e = payload as RoomEvent;
+        if (e && e.from !== role) handlers.forEach((h) => h(e));
+      })
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED" && queue) {
+          const waiting = queue;
+          queue = null;
+          waiting.forEach(post);
+        }
+      });
+  });
+
+  return {
+    send: (e) => (queue ? queue.push(e) : post(e)),
+    listen(h) {
+      handlers.add(h);
+      return () => handlers.delete(h);
+    },
+    close() {
+      closed = true;
+      handlers.clear();
+      queue = null;
+      if (channel && client) void client.removeChannel(channel);
+    },
+  };
+}
+
+/** The line for this room: Supabase Realtime in live mode, a BroadcastChannel in the mock. */
 export function openRoomChannel(code: string, role: Role): RoomChannel {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (process.env.NEXT_PUBLIC_API_MODE === "live" && url && key) return supabaseChannel(code, role, url, key);
   return broadcastChannel(code, role);
 }

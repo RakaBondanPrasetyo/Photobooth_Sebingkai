@@ -67,10 +67,19 @@ export async function currentOrder(api: Api, link: SessionLink, fresh = false): 
       // Unknown order: make a new one below.
     }
   }
-  const { order } = await api.createOrder(link.id, link.token);
+  // One order request per session at a time: the pop-up can ask twice at once (React dev
+  // mode runs effects twice), and two requests would mean two QRIS charges.
+  let pending = creating.get(link.id);
+  if (!pending) {
+    pending = api.createOrder(link.id, link.token).finally(() => creating.delete(link.id));
+    creating.set(link.id, pending);
+  }
+  const { order } = await pending;
   saveOrder(order);
   return order;
 }
+
+const creating = new Map<string, Promise<{ order: Order }>>();
 
 export async function refreshOrder(api: Api, link: SessionLink, order: Order): Promise<Order> {
   const { order: next } = await api.getOrder(order.orderId, link.token);
