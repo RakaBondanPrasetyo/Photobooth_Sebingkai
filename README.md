@@ -74,7 +74,19 @@ Tanpa skenario, QRIS di mode mock otomatis dianggap **dibayar ± 8 detik** setel
 
 #### Together (mode mock)
 
-Dua orang disimulasikan dengan **dua tab di browser yang sama**: tab 1 sebagai host (Step 01 → Together → Customize → Invite), lalu buka link undangan `/t/KODE` di tab 2 sebagai tamu. Keduanya terhubung lewat `BroadcastChannel`, jadi tidak bisa antar-perangkat sampai backend menyediakan Supabase Realtime (fase 8). Catatan: sebagian browser hanya memberi kamera ke satu tab sekaligus.
+Dua orang disimulasikan dengan **dua tab di browser yang sama**: tab 1 sebagai host (Step 01 → Together → Customize → Invite), lalu buka link undangan `/t/KODE` di tab 2 sebagai tamu. Keduanya terhubung lewat `BroadcastChannel`, jadi hanya bisa di satu browser; untuk dua perangkat pakai mode live. Catatan: sebagian browser hanya memberi kamera ke satu tab sekaligus.
+
+#### Together (mode live)
+
+Di mode live, host dan tamu terhubung lewat **Supabase Realtime** (channel `room:{kode}`, kunci `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_ANON_KEY`), jadi bisa di dua perangkat berbeda. Kamera di HP hanya jalan di **HTTPS**, jadi untuk dua perangkat pakai deploy Vercel (lihat di bawah), bukan `http://IP-laptop:3000`.
+
+#### Deploy ke Vercel
+
+1. Di vercel.com: **Add New → Project**, impor repo GitHub ini (framework Next.js terdeteksi otomatis).
+2. **Environment Variables:** salin semua variabel dari `.env.local` (Vercel bisa menerima isi file .env yang ditempel). Ganti `NEXT_PUBLIC_APP_URL` dengan alamat Vercel (`https://<nama-project>.vercel.app`); link undangan Together dan QR memakai alamat ini.
+3. **Deploy.** Variabel `NEXT_PUBLIC_*` dibaca saat build, jadi setiap kali diubah, jalankan **Redeploy**.
+4. **Midtrans Sandbox:** di dashboard Midtrans (mode Sandbox) → Settings → Payment → Notification URL: `https://<nama-project>.vercel.app/api/webhooks/midtrans`. Untuk "membayar" QR uji, buka simulator QRIS Midtrans dan tempel URL gambar QR (kolom `qris_url` di tabel `transactions` Supabase).
+5. Cron pembersihan (`vercel.json`) aktif otomatis; isi `CRON_SECRET` di Environment Variables.
 
 #### Admin panel (mode mock)
 
