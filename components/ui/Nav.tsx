@@ -20,7 +20,8 @@ export function Nav() {
   const [open, setOpen] = useState(false);
 
   return (
-    <header className="relative z-30 flex justify-center px-6 pt-5 md:pt-9">
+    // Sits just inside the page frame (owner, 16 Dec 2026: less empty space above it).
+    <header className="relative z-30 flex justify-center px-6 pt-4 md:pt-6">
       <nav
         aria-label="Main"
         className="relative flex w-full max-w-[650px] items-center gap-[30px] rounded-md border-[1.5px] border-line bg-cream px-[26px] py-3 shadow-[3px_3px_0_var(--color-ink)]"

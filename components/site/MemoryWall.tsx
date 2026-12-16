@@ -6,7 +6,7 @@ import { useCallback, useImperativeHandle, useRef, useState, type Ref } from "re
 import type { WallItem } from "@/lib/api/types";
 import { DesignScale } from "@/components/motion/DesignScale";
 import type { WallSlot } from "@/lib/wall/rotation";
-import { wallLabel } from "@/lib/wall/source";
+import { isSampleItem, wallLabel } from "@/lib/wall/source";
 import { Polaroid } from "./Polaroid";
 import { WallLightbox } from "./WallLightbox";
 import { WALL_DESIGN, WALL_SLOT_LAYOUT, WALL_TAPES } from "./wallLayout";
@@ -57,7 +57,14 @@ export function MemoryWall({ slots, incomingSlot, ref }: Props) {
                 key={i}
                 // Hovered polaroid comes to the front (owner request, 7 Dec 2026).
                 className="absolute hover:!z-20"
-                style={{ left: pos.x, top: pos.y, width: pos.w, height: pos.h, zIndex: i === incomingSlot ? 5 : 1 }}
+                // A real strip is taller than its slot, so it sits above the polaroids it overlaps.
+                style={{
+                  left: pos.x,
+                  top: pos.y,
+                  width: pos.w,
+                  height: pos.h,
+                  zIndex: i === incomingSlot ? 5 : slot && !isSampleItem(slot.item) ? 2 : 1,
+                }}
               >
                 <Drift progress={scrollYProgress} depth={reduce ? 0 : pos.depth}>
                   <div ref={(el) => void (slotRefs.current[i] = el)} style={{ width: pos.w, height: pos.h }}>
@@ -80,7 +87,7 @@ export function MemoryWall({ slots, incomingSlot, ref }: Props) {
                             aria-label={`See the strip by ${wallLabel(slot.item)} up close`}
                             className="block cursor-zoom-in focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                           >
-                            <Polaroid item={slot.item} w={pos.w} h={pos.h} captionSize={pos.caption} />
+                            <Polaroid item={slot.item} w={pos.w} h={pos.h} y={pos.y} captionSize={pos.caption} />
                           </button>
                         </motion.div>
                       )}

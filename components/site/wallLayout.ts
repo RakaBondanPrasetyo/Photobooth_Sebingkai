@@ -5,6 +5,12 @@
  */
 export const WALL_DESIGN = { w: 412, h: 840 } as const;
 
+/**
+ * Band a polaroid or strip may cover: below "featured:" and above the
+ * "See the whole wall" button (top 730), with room for the scroll drift (±18).
+ */
+export const WALL_CONTENT = { top: 66, bottom: 708 } as const;
+
 export const WALL_SLOT_LAYOUT = [
   { x: 18, y: 84, w: 128, h: 156, caption: 18, rotate: -3, depth: 10 },
   { x: 152, y: 62, w: 112, h: 137, caption: 16, rotate: 2, depth: 16 },

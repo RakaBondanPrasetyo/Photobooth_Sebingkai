@@ -122,7 +122,7 @@ function FlightCard({ flight }: { flight: Flight }) {
   const pos = WALL_SLOT_LAYOUT[flight.slot];
   return (
     <DesignScale w={pos.w} h={pos.h} className="w-full">
-      <Polaroid item={flight.item} w={pos.w} h={pos.h} captionSize={pos.caption} />
+      <Polaroid item={flight.item} w={pos.w} h={pos.h} y={pos.y} captionSize={pos.caption} />
       <div data-flight-strip className="absolute inset-0 bg-cream" />
     </DesignScale>
   );
