@@ -261,7 +261,7 @@ export async function processMidtransWebhook(
     };
   }
 
-  const serverKey = deps.serverKey ?? getMidtransServerKey();
+  const serverKey = deps.serverKey ?? (process.env.MIDTRANS_SIGNATURE_KEY?.trim() || getMidtransServerKey());
   if (!serverKey) {
     return {
       ok: false,
