@@ -206,7 +206,7 @@ export function TransactionsAdmin() {
                   <td className="px-4 py-2.5 font-mono text-xs">{r.orderId}</td>
                   <td className="px-4 py-2.5">{r.itemLabel.replace(/^Premium session · /, "")}</td>
                   <td className="max-w-[220px] truncate px-4 py-2.5" title={r.email}>
-                    {r.email}
+                    {r.email || "–"}
                   </td>
                   <td className="px-4 py-2.5 text-right font-mono text-xs">{rupiah(r.amount)}</td>
                   <td className="px-4 py-2.5">

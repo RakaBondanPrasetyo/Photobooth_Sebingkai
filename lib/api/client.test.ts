@@ -34,6 +34,36 @@ describe("live API client", () => {
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer guest_tok");
   });
 
+  it("invites guests to the address the host is on, not the server's APP_URL", async () => {
+    vi.stubGlobal("window", { location: { origin: "https://booth.example" } });
+    mockFetch(201, { code: "AB12", joinUrl: "http://localhost:3000/t/AB12", expiresAt: "2026-12-25T10:00:00.000Z" });
+    const room = await liveApi.createRoom("ses_1", "tok", { hostName: "A" });
+    expect(room.joinUrl).toBe("https://booth.example/t/AB12");
+  });
+
+  it("reads every page of the backend's transactions, without itemLabel or email", async () => {
+    const row = (orderId: string, mode: string) => ({
+      id: orderId, orderId, sessionId: null, booth: "premium", tier: "premium", mode, amount: 15000, status: "paid",
+      paidAt: null, qrisExpiredAt: null, createdAt: "2026-12-25T10:00:00.000Z",
+    });
+    const fetch = vi.fn(async (url: string) => {
+      const page = new URL(url, "http://x").searchParams.get("page");
+      return Response.json({ transactions: [page === "1" ? row("o1", "single") : row("o2", "together")], pagination: { totalPages: 2 } });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const { transactions } = await liveApi.adminListTransactions({ from: "2026-12-01", to: "2026-12-25" });
+    expect(transactions.map((t) => t.itemLabel)).toEqual(["Premium session", "Premium · Together"]);
+    const q = new URL(fetch.mock.calls[0][0], "http://x").searchParams;
+    expect(q.get("from")).toBe(new Date("2026-12-01T00:00:00").toISOString());
+    expect(q.get("to")).toBe(new Date("2026-12-25T23:59:59.999").toISOString());
+  });
+
+  it("reads the backend's wallStatus, so an approved strip can be taken down", async () => {
+    mockFetch(200, { items: [{ id: "w1", slug: "s", imageUrl: "", caption: "", displayName: null, mode: "single", wallStatus: "approved", approvedAt: "2026-12-25T10:00:00.000Z", createdAt: "2026-12-24T10:00:00.000Z" }] });
+    const { items } = await liveApi.adminListWall("approved");
+    expect(items[0]).toMatchObject({ status: "approved", requestedAt: "2026-12-24T10:00:00.000Z", decidedAt: "2026-12-25T10:00:00.000Z" });
+  });
+
   it("creates a session without a token", async () => {
     const fetch = mockFetch(201, { session: { id: "ses_1" }, sessionToken: "tok" });
     const res = await liveApi.createSession({

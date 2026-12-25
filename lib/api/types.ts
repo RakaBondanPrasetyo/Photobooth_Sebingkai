@@ -202,7 +202,8 @@ export interface Transaction {
   amount: number;
   status: TransactionStatus;
   itemLabel: string;
-  email: string;
+  /** Missing until the backend sends it (Q31). */
+  email?: string;
   createdAt: string;
   paidAt?: string;
 }

@@ -10,7 +10,7 @@ import { ago, btnPrimary, btnQuiet, btnSecondary, focusRing, panel, when } from 
 const TABS: { id: ModerationStatus; label: string; empty: string }[] = [
   { id: "pending", label: "Waiting", empty: "Nothing waiting. New strips appear here when someone switches the wall on in Keep." },
   { id: "approved", label: "On the wall", empty: "No approved strips yet. The wall shows our samples until you approve one." },
-  { id: "rejected", label: "Rejected", empty: "No rejected strips." },
+  { id: "rejected", label: "Rejected", empty: "No rejected strips. Strips you reject or take down wait here, so you can put them back." },
 ];
 
 /** How often the queue refreshes while open. */
@@ -136,7 +136,7 @@ export function WallAdmin() {
                     <p className="font-hand text-2xl leading-none font-bold">{item.displayName || <span className="text-muted">no name</span>}</p>
                     <p className="font-display text-sm text-muted italic">{item.caption ? `“${item.caption}”` : "no caption"}</p>
                     <p className="mt-1 font-mono text-[10px] tracking-[0.08em] text-muted">
-                      {item.status === "pending" ? `SENT ${ago(item.requestedAt).toUpperCase()}` : `DECIDED ${when(item.decidedAt ?? item.requestedAt).toUpperCase()}`}
+                      {item.status !== "pending" && item.decidedAt ? `DECIDED ${when(item.decidedAt).toUpperCase()}` : `SENT ${ago(item.requestedAt).toUpperCase()}`}
                       {" · "}
                       <a href={`/s/${item.slug}`} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-ink">
                         /s/{item.slug}
@@ -146,7 +146,7 @@ export function WallAdmin() {
                   <div className="mt-auto flex gap-2">
                     {item.status !== "approved" && (
                       <button type="button" disabled={busy === item.id} onClick={() => decide(item, "approved")} className={`${btnPrimary} flex-1`}>
-                        {item.status === "rejected" ? "Approve anyway" : "Approve"}
+                        {item.status === "rejected" ? "Put on the wall" : "Approve"}
                       </button>
                     )}
                     {item.status === "pending" && (

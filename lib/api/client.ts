@@ -1,5 +1,6 @@
 import { type Api, ApiError, ERROR_CODES } from "./api";
-import type { ApiErrorBody } from "./types";
+import type { ApiErrorBody, RoomCreated, ShareState } from "./types";
+import { type LiveTransaction, type LiveWallItem, toTransaction, toWallItem } from "./live-admin";
 
 /** Live client for the backend's Route Handlers under `/api` (same origin, API_CONTRACT.md). */
 
@@ -39,11 +40,22 @@ const enc = encodeURIComponent;
 
 const rangeQuery = (r: { from?: string; to?: string }, extra: Record<string, string> = {}) => {
   const q = new URLSearchParams(extra);
-  if (r.from) q.set("from", r.from);
-  if (r.to) q.set("to", r.to);
+  // The admin's own calendar days; a bare date would be read as a UTC day.
+  if (r.from) q.set("from", new Date(`${r.from}T00:00:00`).toISOString());
+  if (r.to) q.set("to", new Date(`${r.to}T23:59:59.999`).toISOString());
   const s = q.toString();
   return s ? `?${s}` : "";
 };
+
+/**
+ * Links people open on another device use the address this page is on, so a wrong
+ * NEXT_PUBLIC_APP_URL on the server can't send a guest to localhost.
+ */
+const onThisSite = (path: string, fallback: string) =>
+  typeof window === "undefined" ? fallback : `${window.location.origin}${path}`;
+const shareHere = (s: ShareState): ShareState => ({ ...s, url: onThisSite(`/s/${enc(s.slug)}`, s.url) });
+
+const TRANSACTIONS_PAGE = 100;
 
 export const liveApi: Api = {
   getFrames: (query) => request("GET", `/frames${query?.tier ? `?tier=${enc(query.tier)}` : ""}`),
@@ -70,9 +82,9 @@ export const liveApi: Api = {
   sendEmail: (id, token) => request("POST", `/sessions/${enc(id)}/email`, { token, body: {} }),
   getEmailStatus: (id, token) => request("GET", `/sessions/${enc(id)}/email`, { token }),
 
-  createShare: (id, token) => request("POST", `/sessions/${enc(id)}/share`, { token, body: {} }),
-  getShareState: (id, token) => request("GET", `/sessions/${enc(id)}/share`, { token }),
-  updateShare: (id, token, body) => request("PATCH", `/sessions/${enc(id)}/share`, { token, body }),
+  createShare: (id, token) => request<ShareState>("POST", `/sessions/${enc(id)}/share`, { token, body: {} }).then(shareHere),
+  getShareState: (id, token) => request<ShareState>("GET", `/sessions/${enc(id)}/share`, { token }).then(shareHere),
+  updateShare: (id, token, body) => request<ShareState>("PATCH", `/sessions/${enc(id)}/share`, { token, body }).then(shareHere),
   getShare: (slug) => request("GET", `/shares/${enc(slug)}`),
   getWall: (limit) => request("GET", `/wall?limit=${limit}`),
   getFrameOverlay: (id, token, frameId) => request("GET", `/sessions/${enc(id)}/frames/${enc(frameId)}/overlay`, { token }),
@@ -86,9 +98,27 @@ export const liveApi: Api = {
   adminUpdateFrame: (id, body) => request("PATCH", `/admin/frames/${enc(id)}`, { body }),
   adminDeleteFrame: (id) => request("DELETE", `/admin/frames/${enc(id)}`),
   adminUploadOverlay: (id, png) => request("PUT", `/admin/frames/${enc(id)}/overlay`, { body: png }),
-  adminListWall: (status) => request("GET", `/admin/wall${status ? `?status=${enc(status)}` : ""}`),
-  adminSetWallStatus: (id, status) => request("PATCH", `/admin/wall/${enc(id)}`, { body: { status } }),
-  adminListTransactions: (range) => request("GET", `/admin/transactions${rangeQuery(range)}`),
+  async adminListWall(status) {
+    const { items } = await request<{ items: LiveWallItem[] }>("GET", `/admin/wall?limit=100${status ? `&status=${enc(status)}` : ""}`);
+    return { items: items.map(toWallItem) };
+  },
+  async adminSetWallStatus(id, status) {
+    const { item } = await request<{ item: LiveWallItem }>("PATCH", `/admin/wall/${enc(id)}`, { body: { status } });
+    return { item: toWallItem(item) };
+  },
+  async adminListTransactions(range) {
+    // The server sends pages; the totals on the screen need every order in the range.
+    const rows: LiveTransaction[] = [];
+    for (let page = 1, pages = 1; page <= pages; page++) {
+      const res = await request<{ transactions: LiveTransaction[]; pagination?: { totalPages: number } }>(
+        "GET",
+        `/admin/transactions${rangeQuery(range, { page: String(page), limit: String(TRANSACTIONS_PAGE) })}`,
+      );
+      rows.push(...res.transactions);
+      pages = res.pagination?.totalPages ?? 1;
+    }
+    return { transactions: rows.map(toTransaction) };
+  },
   async adminExportTransactions(range, format) {
     let res: Response;
     try {
@@ -103,7 +133,10 @@ export const liveApi: Api = {
     return res.blob();
   },
 
-  createRoom: (id, token, body) => request("POST", `/sessions/${enc(id)}/room`, { token, body }),
+  async createRoom(id, token, body) {
+    const room = await request<RoomCreated>("POST", `/sessions/${enc(id)}/room`, { token, body });
+    return { ...room, joinUrl: onThisSite(`/t/${enc(room.code)}`, room.joinUrl) };
+  },
   getRoom: (code) => request("GET", `/rooms/${enc(code.toUpperCase())}`),
   joinRoom: (code, guestName) => request("POST", `/rooms/${enc(code.toUpperCase())}/join`, { body: { guestName } }),
   getIceServers: (code, token) => request("GET", `/rooms/${enc(code.toUpperCase())}/turn`, { token }),
