@@ -86,8 +86,8 @@ export interface Api {
   getRoom(code: string): Promise<{ room: RoomInfo }>;
   /** Guest takes the seat (name ≤ 20). */
   joinRoom(code: string, guestName: string): Promise<JoinRoomResponse>;
-  /** STUN/TURN for the video line (`GET /rooms/{code}/turn`, valid ~1 h). */
-  getIceServers(code: string): Promise<{ iceServers: RTCIceServer[] }>;
+  /** STUN/TURN for the video line (`GET /rooms/{code}/turn`, valid ~1 h). Host: session token; guest: guest token. */
+  getIceServers(code: string, token: string): Promise<{ iceServers: RTCIceServer[] }>;
 }
 
 /** Error codes the UI reacts to. Anything else is shown with its message. */

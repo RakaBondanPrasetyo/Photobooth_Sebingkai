@@ -66,13 +66,17 @@ export class TogetherLive {
   private pendingIce: (RTCIceCandidateInit | null)[] = [];
   private watchdog?: number;
   private localStream: MediaStream | null = null;
-  private iceServers: RTCIceServer[] = [];
+  /** Null until `setIceServers`: a peer made without them can't cross networks. */
+  private iceServers: RTCIceServer[] | null = null;
+  private iceReady: Promise<void>;
+  private markIceReady: () => void = () => undefined;
   private chunks = new Map<string, string[]>();
 
   constructor(code: string, role: Role, channel: RoomChannel = openRoomChannel(code, role)) {
     this.code = code;
     this.role = role;
     this.channel = channel;
+    this.iceReady = new Promise((r) => (this.markIceReady = r));
     this.channel.listen((e) => this.onEvent(e));
     this.timers.push(
       window.setInterval(() => {
@@ -191,8 +195,15 @@ export class TogetherLive {
 
   /* ----- WebRTC ----- */
 
+  /** STUN/TURN (or [] if there are none). The video line opens only after the first call. */
   setIceServers(servers: RTCIceServer[]) {
+    // A later page failing to fetch them must not drop the ones we have.
+    if (!servers.length && this.iceServers?.length) return;
+    const late = this.iceServers?.length === 0 && servers.length > 0;
     this.iceServers = servers;
+    this.markIceReady();
+    if (late && this.role === "host" && this.pc && this.pc.connectionState !== "connected") this.restart();
+    else if (this.snapshot.partner?.here) this.ensurePeer();
   }
 
   /** The camera to send. Called whenever a page gets the stream. */
@@ -210,7 +221,7 @@ export class TogetherLive {
   }
 
   private ensurePeer() {
-    if (this.pc || !this.partnerInstance) return this.pc;
+    if (this.pc || !this.partnerInstance || !this.iceServers) return this.pc;
     const pc = new RTCPeerConnection({ iceServers: this.iceServers });
     this.pc = pc;
     this.pendingIce = [];
@@ -267,6 +278,8 @@ export class TogetherLive {
   }
 
   private async onSignal(e: Extract<RoomEvent, { type: "signal" }>) {
+    // Held, in order, until we know our STUN/TURN servers.
+    await this.iceReady;
     let pc = this.ensurePeer();
     if (!pc) return;
     try {

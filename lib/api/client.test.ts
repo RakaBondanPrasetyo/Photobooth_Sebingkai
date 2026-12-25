@@ -26,6 +26,14 @@ describe("live API client", () => {
     expect(JSON.parse(init.body as string)).toEqual({ email: "a@b.co" });
   });
 
+  it("asks for TURN servers with the room token", async () => {
+    const fetch = mockFetch(200, { iceServers: [] });
+    await liveApi.getIceServers("ab12", "guest_tok");
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/rooms/AB12/turn");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer guest_tok");
+  });
+
   it("creates a session without a token", async () => {
     const fetch = mockFetch(201, { session: { id: "ses_1" }, sessionToken: "tok" });
     const res = await liveApi.createSession({
