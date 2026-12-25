@@ -1,3 +1,4 @@
+import type { ShutterMode } from "@/lib/booth/options";
 import type { FilterId } from "@/lib/filters/matrix";
 import type { Role } from "./link";
 
@@ -36,8 +37,8 @@ export type RoomEvent =
   | { type: "done"; from: Role }
   /** Memory Wall: each side's yes/no (N5). */
   | { type: "consent"; from: Role; onWall: boolean }
-  /** Host's choices the guest follows: countdown and the strip's one look. */
-  | { type: "settings"; from: Role; countdown: 3 | 5 | 10; shutterSound: boolean; filter: FilterId; filterIntensity: number; glow: number }
+  /** Host's choices the guest follows: countdown, manual/auto and the strip's one look. */
+  | { type: "settings"; from: Role; countdown: 3 | 5 | 10; shutterMode: ShutterMode; shutterSound: boolean; filter: FilterId; filterIntensity: number; glow: number }
   /** Host pressed START TOGETHER. */
   | { type: "go"; from: Role; startAt: number }
   | { type: "leave"; from: Role };

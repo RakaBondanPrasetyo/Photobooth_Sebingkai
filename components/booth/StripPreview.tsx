@@ -147,10 +147,13 @@ export function StripPreview({
               type="button"
               onClick={() => onSlotClick(i)}
               aria-label={`See photo ${i + 1}`}
-              className="absolute flex gap-[3%] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-step-mustard"
+              className="group/slot absolute flex gap-[3%] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-step-mustard"
               style={box(s.x, s.y, s.w, s.h)}
             >
               {inner}
+              <span className="absolute inset-0 grid place-items-center bg-ink/55 text-[11px] font-bold text-cream opacity-0 transition-opacity group-hover/slot:opacity-100 group-focus-visible/slot:opacity-100">
+                ↺
+              </span>
             </button>
           ) : (
             <div key={`${i}:${halves[0]}:${halves[1]}`} className="absolute flex gap-[3%]" style={box(s.x, s.y, s.w, s.h)}>

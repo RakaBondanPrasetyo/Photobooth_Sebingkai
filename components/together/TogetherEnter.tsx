@@ -11,7 +11,7 @@ import { useFilterCss } from "@/components/booth/StripPreview";
 import { useSessionGuard } from "@/components/booth/useSessionGuard";
 import { useBoothLook } from "@/components/booth/useStripDesign";
 import { api } from "@/lib/api";
-import { COUNTDOWNS, filterOption } from "@/lib/booth/options";
+import { COUNTDOWNS, filterOption, SHUTTER_MODES } from "@/lib/booth/options";
 import { saveLook } from "@/lib/booth/remote";
 import { getBooth, updateSettings, useBooth } from "@/lib/booth/store";
 import { classifyLight, LIGHT_COPY, lightBars } from "@/lib/camera/light";
@@ -82,7 +82,7 @@ export function TogetherEnter() {
   const onEvent = useCallback(
     (e: RoomEvent) => {
       // The guest follows the host's picks.
-      if (e.type === "settings" && !host) updateSettings({ countdown: e.countdown, filter: e.filter, filterIntensity: e.filterIntensity, glow: e.glow });
+      if (e.type === "settings" && !host) updateSettings({ countdown: e.countdown, shutterMode: e.shutterMode, filter: e.filter, filterIntensity: e.filterIntensity, glow: e.glow });
       // START TOGETHER: both screens move to Capture.
       if (e.type === "go") {
         setGo(true);
@@ -106,12 +106,13 @@ export function TogetherEnter() {
       type: "settings",
       from: "host",
       countdown: settings.countdown,
+      shutterMode: settings.shutterMode,
       shutterSound: settings.shutterSound,
       filter: settings.filter,
       filterIntensity: settings.filterIntensity,
       glow: settings.glow,
     });
-  }, [host, partnerHere, send, settings.countdown, settings.shutterSound, settings.filter, settings.filterIntensity, settings.glow]);
+  }, [host, partnerHere, send, settings.countdown, settings.shutterMode, settings.shutterSound, settings.filter, settings.filterIntensity, settings.glow]);
 
   const meReady = ready && lightOk;
   const partnerReady = partnerHere && !!partner?.state.checks.camera && !!partner?.state.checks.light;
@@ -335,6 +336,28 @@ export function TogetherEnter() {
             ) : (
               <p className="text-sm">
                 {settings.countdown} seconds <span className="text-xs text-muted">· {partnerName} picks</span>
+              </p>
+            )}
+          </div>
+          <hr className="border-line" />
+          {/* Manual or auto, like the single booth (owner request, 25 Dec 2026). */}
+          <div className="flex flex-col gap-2.5">
+            <p className="font-mono text-xs font-bold tracking-[0.14em]">SHOOTING · HOST</p>
+            {host ? (
+              <>
+                <Segmented
+                  label="Shooting"
+                  value={settings.shutterMode}
+                  onChange={(shutterMode) => updateSettings({ shutterMode })}
+                  options={SHUTTER_MODES.map((m) => ({ value: m.id, label: m.label }))}
+                />
+                <p className="text-xs leading-[18px] text-muted">
+                  {settings.shutterMode === "manual" ? "You tap TAKE PHOTO before every pose." : "Poses run one after another, no taps needed."}
+                </p>
+              </>
+            ) : (
+              <p className="text-sm">
+                {settings.shutterMode === "manual" ? "Manual" : "Auto"} <span className="text-xs text-muted">· {partnerName} picks</span>
               </p>
             )}
           </div>

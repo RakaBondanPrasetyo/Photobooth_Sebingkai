@@ -28,6 +28,8 @@ export function PhotoViewer({
   onClose,
   retakesLeft,
   onRetake,
+  people,
+  note,
 }: {
   shots: ViewerShot[];
   /** Pose to open on. */
@@ -38,6 +40,10 @@ export function PhotoViewer({
   onClose: () => void;
   retakesLeft?: (pose: number) => number;
   onRetake?: (pose: number) => void;
+  /** Together: whose halves these are, left to right. */
+  people?: string;
+  /** Shown in place of the retake button (the guest can only look). */
+  note?: string;
 }) {
   const reduce = useReducedMotion();
   const [index, setIndex] = useState(() => Math.max(0, shots.findIndex((s) => s.pose === start)));
@@ -90,6 +96,7 @@ export function PhotoViewer({
           <p className="font-mono text-[11px] font-bold tracking-[0.14em]">
             PHOTO {pose + 1}
             <span className="ml-3 font-display text-base font-normal tracking-normal text-step-mustard italic">{posePrompt(pose).prompt}</span>
+            {people && <span className="mt-1 block text-[10px] font-normal text-on-dark/70">{people.toUpperCase()}</span>}
           </p>
           <button
             ref={closeRef}
@@ -138,6 +145,8 @@ export function PhotoViewer({
             </p>
           </div>
         )}
+
+        {!onRetake && note && <p className="text-center text-xs text-on-dark/75">{note}</p>}
 
         {count > 1 && (
           <ol className="flex justify-center gap-2" aria-label="All photos">

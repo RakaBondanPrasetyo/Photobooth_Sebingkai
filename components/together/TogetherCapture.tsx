@@ -7,12 +7,13 @@ import { FooterBar, StageTop, StepHeader, StepSlide } from "@/components/booth/B
 import { BoothInterior } from "@/components/booth/BoothInterior";
 import { CameraError } from "@/components/booth/CameraError";
 import { useToday } from "@/components/booth/Controls";
+import { PhotoViewer } from "@/components/booth/PhotoViewer";
 import { RetakePicker } from "@/components/booth/RetakePicker";
 import { StripPreview, useFilterCss } from "@/components/booth/StripPreview";
 import { useBoothLook } from "@/components/booth/useStripDesign";
 import { primaryButton, primaryDisabled } from "@/components/ui/Button";
 import { filterOption, posePrompt } from "@/lib/booth/options";
-import { canRetake } from "@/lib/booth/session";
+import { canRetake, retakesLeft } from "@/lib/booth/session";
 import { playShutter } from "@/lib/booth/shutter";
 import { retakePose, setPartnerClip, setPartnerShot, setShot, setShotClip, useBooth } from "@/lib/booth/store";
 import { createClipRecorder } from "@/lib/camera/clip";
@@ -39,7 +40,8 @@ const strength = (ms: number | null | undefined) => (ms == null ? "…" : `${ms 
  * Together · Capture (Figma D8 73:4386): both cameras side by side, the same countdown
  * on both screens (the host starts each pose at a host-clock time, T5), each side shoots
  * its own camera and sends the photo to the other over the video line, so both strips
- * fill up together ("OUR STRIP"). Only the host retakes (N6); the guest follows.
+ * fill up together ("OUR STRIP"). Tap a finished pose to see it up close, as in the single
+ * booth (owner request, 25 Dec 2026). Only the host retakes (N6); the guest can look.
  */
 export function TogetherCapture() {
   const router = useRouter();
@@ -57,6 +59,8 @@ export function TogetherCapture() {
   const [left, setLeft] = useState<number | null>(null);
   const [flashes, setFlashes] = useState(0);
   const [picker, setPicker] = useState(false);
+  /** Pose open in the photo viewer. */
+  const [viewing, setViewing] = useState<number | null>(null);
   const recorder = useRef<ReturnType<typeof createClipRecorder> | null>(null);
 
   useEffect(() => {
@@ -90,6 +94,8 @@ export function TogetherCapture() {
   const done = pose === -1;
 
   const begin = useCallback((p: number, take: number, at: number) => {
+    // The guest may be looking at a photo when the host starts the next pose.
+    setViewing(null);
     setPhase({ kind: "counting", pose: p, take, at });
     if (videoRef.current) {
       recorder.current ??= createClipRecorder(videoRef.current);
@@ -102,6 +108,7 @@ export function TogetherCapture() {
       if (e.type === "countdown" && e.from === "host") begin(e.pose, e.take, e.at);
       else if (e.type === "retake" && e.from === "host") {
         retakePose(e.pose);
+        setViewing(null);
         setPhase({ kind: "waiting" });
       } else if (e.type === "done") router.push("/booth/keep");
     },
@@ -127,7 +134,7 @@ export function TogetherCapture() {
     [live],
   );
 
-  const canGo = ready && partnerHere && dataOpen && !done && phase.kind === "waiting" && !picker;
+  const canGo = ready && partnerHere && dataOpen && !done && phase.kind === "waiting" && !picker && viewing === null;
 
   const start = useCallback(() => {
     if (!host || !canGo || !live) return;
@@ -187,8 +194,9 @@ export function TogetherCapture() {
   useEffect(() => () => recorder.current?.stop(), []);
 
   function retake(i: number) {
-    if (!host || !canRetake(retakes, i) || phase.kind === "counting") return;
+    if (!host || !canRetake(retakes, i) || phase.kind !== "waiting") return;
     setPicker(false);
+    setViewing(null);
     send({ type: "retake", from: "host", pose: i });
     retakePose(i);
     setPhase({ kind: "waiting" });
@@ -199,7 +207,23 @@ export function TogetherCapture() {
     router.push("/booth/keep");
   }
 
+  const closePicker = useCallback(() => setPicker(false), []);
+  const closeViewer = useCallback(() => setViewing(null), []);
+  // Finished poses with both halves side by side, cut like the strip's slots. Built only
+  // while the viewer is open.
+  const taken = useMemo(() => {
+    if (viewing === null) return [];
+    return Array.from({ length: poses }, (_, i) => {
+      const mine = shots[i]?.canvas;
+      const theirs = partners[i]?.canvas;
+      if (!mine || !theirs) return null;
+      const slot = look.design?.slots[i];
+      return { pose: i, canvas: sideBySide(host ? mine : theirs, host ? theirs : mine, slot ? slot.w / slot.h : 4 / 3) };
+    }).filter((s) => s !== null);
+  }, [viewing, poses, shots, partners, look.design, host]);
+
   const counting = phase.kind === "counting";
+  const busy = phase.kind !== "waiting";
   const prompt = pose >= 0 ? posePrompt(pose) : null;
   const filter = filterOption(settings.filter);
   const filled = Array.from({ length: poses }, (_, i) => !!shots[i] && !!partners[i]).filter(Boolean).length;
@@ -225,7 +249,10 @@ export function TogetherCapture() {
                     title: `Pose ${pose + 1} of ${poses}: ${prompt?.prompt.toLowerCase()}`,
                     sub: settings.shutterMode === "manual" ? "TAP TAKE PHOTO WHEN YOU'RE BOTH READY" : "AUTO · STARTING IN A MOMENT",
                   }
-                : { title: `Pose ${pose + 1} of ${poses}: ${prompt?.prompt.toLowerCase()}`, sub: `${partnerName.toUpperCase()} STARTS THE COUNT` };
+                : {
+                    title: `Pose ${pose + 1} of ${poses}: ${prompt?.prompt.toLowerCase()}`,
+                    sub: settings.shutterMode === "manual" ? `${partnerName.toUpperCase()} STARTS THE COUNT` : "AUTO · STARTING IN A MOMENT",
+                  };
 
   // Keyed: when the role is read after the first render the halves swap places, and the
   // camera's <video> must move with them (a re-created one would have no stream).
@@ -367,9 +394,11 @@ export function TogetherCapture() {
               activeIndex={done ? -1 : pose}
               pair={names}
               pairShots={pairShots}
+              onSlotClick={busy ? undefined : setViewing}
               className={!look.premium && settings.layout === "2x2" ? "w-[150px] lg:w-full" : "w-[110px] lg:w-[140px]"}
             />
           )}
+          {filled > 0 && !busy && <p className="text-center text-xs text-muted">{host ? "Tap a photo to see it up close or retake it." : "Tap a photo to see it up close."}</p>}
           {!done && pose >= 0 && (
             <div className="w-full">
               {pose + 1 < poses && (
@@ -390,7 +419,7 @@ export function TogetherCapture() {
         step={4}
         summaryLabel="NOW SHOOTING"
         summary={done ? `All ${poses} poses · ${names.host} + ${names.guest}` : `Pose ${Math.max(pose, 0) + 1} of ${poses} · ${names.host} + ${names.guest}`}
-        back={host ? { label: "↺  Retake a pose", onClick: () => setPicker(true), disabled: counting || filled === 0 } : undefined}
+        back={host ? { label: "↺  Retake a pose", onClick: () => setPicker(true), disabled: busy || filled === 0 } : undefined}
         next={{
           label: (
             <>
@@ -403,10 +432,44 @@ export function TogetherCapture() {
         note={!host && !done ? <span>Only {partnerName} can retake a pose — tell them if you want one again.</span> : undefined}
       />
       <AnimatePresence>
-        {picker && host && <RetakePicker poses={poses} retakes={retakes} filterCss={css} onClose={() => setPicker(false)} onPick={retake} />}
+        {viewing !== null && !busy && taken.some((s) => s.pose === viewing) && (
+          <PhotoViewer
+            shots={taken}
+            start={viewing}
+            filter={settings.filter}
+            intensity={settings.filterIntensity}
+            glow={settings.glow}
+            people={`${names.host} + ${names.guest}`}
+            onClose={closeViewer}
+            retakesLeft={(i) => retakesLeft(retakes, i)}
+            onRetake={host ? retake : undefined}
+            note={`Only ${partnerName} can retake a pose. Tell them if you want this one again.`}
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {picker && host && <RetakePicker poses={poses} retakes={retakes} filterCss={css} onClose={closePicker} onPick={retake} />}
       </AnimatePresence>
     </StepSlide>
   );
+}
+
+/** One pose as it sits in the strip: host's half on the left, guest's on the right. */
+function sideBySide(left: HTMLCanvasElement, right: HTMLCanvasElement, ratio: number): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = 1280;
+  c.height = Math.round(c.width / ratio);
+  const x = c.getContext("2d")!;
+  const gap = Math.round(c.width * 0.03);
+  const w = (c.width - gap) / 2;
+  [left, right].forEach((src, i) => {
+    // Cover the half, centered, like object-fit: cover.
+    const scale = Math.max(w / src.width, c.height / src.height);
+    const sw = w / scale;
+    const sh = c.height / scale;
+    x.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, i * (w + gap), 0, w, c.height);
+  });
+  return c;
 }
 
 /** A copy of a photo no wider than `maxWidth` (already mirrored, so drawn as is). */

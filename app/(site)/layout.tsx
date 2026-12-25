@@ -1,3 +1,4 @@
+import { MusicToggle } from "@/components/site/MusicToggle";
 import { Sparkle } from "@/components/ui/Button";
 import { Nav } from "@/components/ui/Nav";
 
@@ -12,6 +13,7 @@ export default function SiteLayout({ children }: LayoutProps<"/">) {
       <Sparkle className="pointer-events-none absolute top-14 right-4 hidden size-[34px] text-step-blue md:block" />
       <Nav />
       {children}
+      <MusicToggle />
     </div>
   );
 }
