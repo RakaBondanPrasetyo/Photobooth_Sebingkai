@@ -22,6 +22,13 @@
       "when": 1797314889681,
       "tag": "0002_contract_alignment",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798285294817,
+      "tag": "0003_shares_decided_at",
+      "breakpoints": true
     }
   ]
 }
