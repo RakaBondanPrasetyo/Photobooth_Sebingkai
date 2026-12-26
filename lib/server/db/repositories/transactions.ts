@@ -1,5 +1,6 @@
 import { and, asc, count, desc, eq, gte, lte } from "drizzle-orm";
 import {
+  frames,
   getDb,
   sessions,
   transactions,
@@ -26,7 +27,11 @@ export interface TransactionFilter {
 
 export interface AdminTransactionRecord {
   transaction: TransactionRow;
-  session: Pick<SessionRow, "id" | "booth" | "tier" | "mode" | "status"> | null;
+  session:
+    | (Pick<SessionRow, "id" | "booth" | "tier" | "mode" | "status" | "email"> & {
+        frameName: string | null;
+      })
+    | null;
 }
 
 export async function createTransaction(
@@ -109,9 +114,12 @@ export async function listTransactionsAdmin(
       sessionTier: sessions.tier,
       sessionMode: sessions.mode,
       sessionStatus: sessions.status,
+      sessionEmail: sessions.email,
+      frameName: frames.name,
     })
     .from(transactions)
     .leftJoin(sessions, eq(transactions.sessionId, sessions.id))
+    .leftJoin(frames, eq(sessions.frameId, frames.id))
     .where(whereClause)
     .orderBy(orderBy)
     .limit(limit)
@@ -128,6 +136,8 @@ export async function listTransactionsAdmin(
             tier: r.sessionTier!,
             mode: r.sessionMode!,
             status: r.sessionStatus!,
+            email: r.sessionEmail!,
+            frameName: r.frameName ?? null,
           }
         : null,
     })),

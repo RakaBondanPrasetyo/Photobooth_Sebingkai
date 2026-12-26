@@ -20,6 +20,8 @@ export interface AdminTransactionDto {
   paidAt: string | null;
   qrisExpiredAt: string | null;
   createdAt: string;
+  email: string | null;
+  itemLabel: string;
 }
 
 export interface AdminTransactionsQuery {
@@ -64,6 +66,7 @@ function parseOptionalDateBound(raw: string | null | undefined, endOfDay: boolea
 
 function toDto(record: AdminTransactionRecord): AdminTransactionDto {
   const { transaction: tx, session } = record;
+  const frameName = session?.frameName ?? null;
   return {
     id: tx.id,
     orderId: tx.orderId,
@@ -76,6 +79,8 @@ function toDto(record: AdminTransactionRecord): AdminTransactionDto {
     paidAt: tx.paidAt ? tx.paidAt.toISOString() : null,
     qrisExpiredAt: tx.qrisExpiredAt ? tx.qrisExpiredAt.toISOString() : null,
     createdAt: tx.createdAt.toISOString(),
+    email: session?.email ?? null,
+    itemLabel: frameName ? `Premium session · ${frameName}` : "Premium session",
   };
 }
 
@@ -204,6 +209,8 @@ export async function exportAdminTransactions(
     "Booth",
     "Tier",
     "Mode",
+    "Item",
+    "Email",
     "Amount (IDR)",
     "Status",
     "Paid At (UTC)",
@@ -218,6 +225,8 @@ export async function exportAdminTransactions(
       dto.booth ?? "",
       dto.tier ?? "",
       dto.mode ?? "",
+      dto.itemLabel,
+      dto.email ?? "",
       dto.amount,
       dto.status,
       dto.paidAt ?? "",

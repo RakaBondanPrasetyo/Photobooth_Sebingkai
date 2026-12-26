@@ -25,6 +25,9 @@ export interface AdminWallItemDto {
   guestConsent: boolean;
   approvedAt: string | null;
   createdAt: string;
+  status: ShareRow["wallStatus"];
+  requestedAt: string;
+  decidedAt: string | null;
 }
 
 export interface AdminWallDeps {
@@ -108,6 +111,9 @@ export async function listAdminWallQueue(
       guestConsent: r.share.guestConsent,
       approvedAt: r.share.approvedAt ? r.share.approvedAt.toISOString() : null,
       createdAt: r.share.createdAt.toISOString(),
+      status: r.share.wallStatus,
+      requestedAt: r.share.createdAt.toISOString(),
+      decidedAt: r.share.decidedAt ? r.share.decidedAt.toISOString() : null,
     });
   }
 
@@ -209,6 +215,7 @@ export async function moderateAdminWallItem(
       {
         wallStatus: parsed.data.status,
         approvedAt: nextApprovedAt,
+        decidedAt: now,
       },
       db,
     )) ?? share;
@@ -229,6 +236,9 @@ export async function moderateAdminWallItem(
         guestConsent: updated.guestConsent,
         approvedAt: updated.approvedAt ? updated.approvedAt.toISOString() : null,
         createdAt: updated.createdAt.toISOString(),
+        status: updated.wallStatus,
+        requestedAt: updated.createdAt.toISOString(),
+        decidedAt: updated.decidedAt ? updated.decidedAt.toISOString() : null,
       },
     },
   };

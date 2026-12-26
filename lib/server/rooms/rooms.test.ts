@@ -184,6 +184,7 @@ vi.mock("../db/repositories/shares", () => ({
       hostConsent: Boolean(data.hostConsent),
       guestConsent: Boolean(data.guestConsent),
       approvedAt: (data.approvedAt as Date | null) ?? null,
+      decidedAt: (data.decidedAt as Date | null) ?? null,
       createdAt: new Date(),
     };
     shareStore.set(id, row);

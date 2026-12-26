@@ -223,6 +223,7 @@ export const shares = pgTable(
     hostConsent: boolean("host_consent").notNull().default(false),
     guestConsent: boolean("guest_consent").notNull().default(false),
     approvedAt: timestamp("approved_at", { withTimezone: true }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

@@ -414,6 +414,7 @@ describe("Admin Memory Wall Moderation", () => {
       hostConsent: true,
       guestConsent: false, // Guest has NOT consented yet
       approvedAt: null,
+      decidedAt: null,
       createdAt: new Date(),
     });
 
@@ -438,6 +439,9 @@ describe("Admin Memory Wall Moderation", () => {
     if (queue.ok) {
       expect(queue.data.items).toHaveLength(1);
       expect(queue.data.items[0].imageUrl).toContain(togetherSessionId);
+      expect(queue.data.items[0].status).toBe("pending");
+      expect(typeof queue.data.items[0].requestedAt).toBe("string");
+      expect(queue.data.items[0].decidedAt).toBeNull();
     }
 
     const approveReq = new NextRequest(`http://localhost:3000/api/admin/wall/${shareId}`, {
@@ -512,6 +516,8 @@ describe("Admin Transactions Pagination, Filtering, and Safe Export", () => {
       expect(filtered.data.transactions).toHaveLength(1);
       expect(filtered.data.pagination.total).toBe(1);
       expect("rawWebhook" in filtered.data.transactions[0]).toBe(false);
+      expect("email" in filtered.data.transactions[0]).toBe(true);
+      expect(filtered.data.transactions[0].itemLabel).toBe("Premium session");
     }
 
     // Formula injection neutralization
