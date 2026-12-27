@@ -6,9 +6,9 @@ import { Ticker } from "@/components/ui/Ticker";
 
 export const metadata: Metadata = { title: "Privacy · photo/booth" };
 
-/** Replace before launch (owner/team to decide the address). */
-const CONTACT = "[contact email]";
-const UPDATED = "13 December 2026";
+/** Project contact address (owner, 27 Dec 2026). */
+const CONTACT = "kenangansebingkai@gmail.com";
+const UPDATED = "27 December 2026";
 
 const SUMMARY = [
   ["Your camera stays yours.", "The camera only runs while you are in the booth or the Filter Lab. The Filter Lab never records anything."],
@@ -18,8 +18,8 @@ const SUMMARY = [
 ];
 
 /**
- * Privacy policy (PRD F4, phase 8a). Draft written from how the product works (owner
- * decision 13 Dec 2026); the owner/team reviews it before launch. Not legal advice.
+ * Privacy policy (PRD F4, phase 8a). Written from how the product works (owner
+ * decision 13 Dec 2026); draft label removed and contact added 27 Dec 2026. Not legal advice.
  */
 export default function PrivacyPage() {
   return (
@@ -42,7 +42,7 @@ export default function PrivacyPage() {
         </ul>
 
         <p className="mt-10 inline-block rounded-full bg-step-mustard/25 px-3 py-1 font-mono text-[11px] font-bold tracking-[0.1em]">
-          DRAFT · UNDER REVIEW · LAST UPDATED {UPDATED.toUpperCase()}
+          LAST UPDATED {UPDATED.toUpperCase()}
         </p>
 
         <div className="mt-6 flex flex-col gap-9">
@@ -103,7 +103,10 @@ export default function PrivacyPage() {
           <Section n="06" title="Your rights">
             <p className="text-sm leading-[22px] text-muted">
               You can ask us to show you, correct, or delete the data we hold about you (for example, your strip or your email address
-              before the 30 days are up). Write to <span className="font-medium text-ink">{CONTACT}</span> with the email you used, and
+              before the 30 days are up). Write to{" "}
+              <a href={`mailto:${CONTACT}`} className="font-medium text-ink underline underline-offset-2">
+                {CONTACT}
+              </a> with the email you used, and
               we&apos;ll reply within 14 days. We follow Indonesia&apos;s personal data protection law (UU PDP).
             </p>
           </Section>
@@ -116,7 +119,11 @@ export default function PrivacyPage() {
         </div>
 
         <p className="mt-12 font-mono text-[11px] tracking-[0.1em] text-muted">
-          QUESTIONS? {CONTACT.toUpperCase()} ·{" "}
+          QUESTIONS?{" "}
+          <a href={`mailto:${CONTACT}`} className="text-ink underline underline-offset-2">
+            {CONTACT.toUpperCase()}
+          </a>{" "}
+          ·{" "}
           <Link href="/booth" className="text-ink underline underline-offset-2">
             BACK TO THE BOOTH
           </Link>
