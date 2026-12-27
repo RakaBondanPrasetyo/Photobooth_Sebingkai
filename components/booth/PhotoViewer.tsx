@@ -131,7 +131,9 @@ export function PhotoViewer({
         </div>
 
         {onRetake && (
-          <div className="flex flex-col items-center gap-1.5">
+          // Always above the photo; see-through until the pointer is on it, so the photo
+          // shows where they overlap (owner request, 27 Dec 2026). Touch screens keep it solid.
+          <div className="relative z-10 flex flex-col items-center gap-1.5 transition-opacity duration-200 [@media(hover:hover)]:opacity-35 [@media(hover:hover)]:focus-within:opacity-100 [@media(hover:hover)]:hover:opacity-100">
             <button
               type="button"
               onClick={() => onRetake(pose)}

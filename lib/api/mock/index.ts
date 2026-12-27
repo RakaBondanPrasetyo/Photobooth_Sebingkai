@@ -68,6 +68,9 @@ interface StoredShare {
   slug: string;
   createdAt: number;
   onWall: boolean;
+  /** Together: each side's own yes; the strip goes up only with both (like the backend). */
+  hostYes?: boolean;
+  guestYes?: boolean;
   displayName?: string;
   /** Last time it was sent for review. */
   requestedAt?: number;
@@ -385,6 +388,17 @@ export function createMockApi(opts: MockOptions = {}): Api {
     displayName: sh.displayName,
   });
 
+  /** Share endpoints take the host's session token, or in Together the guest token. */
+  function shareRole(db: Db, id: string, token: string): "host" | "guest" {
+    const s = db.sessions[id];
+    if (s && s.token !== token && Object.values(db.rooms ?? {}).some((r) => r.sessionId === id && r.guestToken && r.guestToken === token)) {
+      if (scenario() === "expired") throw new ApiError(410, ERROR_CODES.expired, "This booth session has expired. Let's start a new one.");
+      return "guest";
+    }
+    authorized(db, id, token);
+    return "host";
+  }
+
   function shareOf(db: Db, id: string): StoredShare {
     const sh = db.shares?.[id];
     if (!sh) throw new ApiError(404, ERROR_CODES.shareNotFound, "This strip doesn't have a share link yet.");
@@ -594,25 +608,33 @@ export function createMockApi(opts: MockOptions = {}): Api {
     async getShareState(id, token) {
       await net();
       const db = load();
-      authorized(db, id, token);
+      shareRole(db, id, token);
       return shareState(shareOf(db, id));
     },
 
     async updateShare(id, token, body) {
       await net();
       const db = load();
-      authorized(db, id, token);
-      const sh = shareOf(db, id);
-      const name = body.displayName?.trim() || undefined;
+      const role = shareRole(db, id, token);
+      const s = db.sessions[id];
+      // Like the backend: the guest may answer before the host opened the link.
+      if (!db.shares?.[id] && !latestStrip(s)) throw new ApiError(409, "NO_STRIP", "Your strip isn't saved yet, so there's nothing to share.");
+      db.shares ??= {};
+      const sh = (db.shares[id] ??= { slug: randomId("s").slice(2, 8), createdAt: now(), onWall: false, decideAt: null, outcome: "approved" });
+      const name = role === "host" ? body.displayName?.trim() || undefined : sh.displayName;
       if (name && name.length > NAME_MAX)
         throw new ApiError(400, ERROR_CODES.validation, `Names can be up to ${NAME_MAX} characters.`);
-      if (!body.onWall) {
+      if (role === "host") sh.hostYes = body.onWall;
+      else sh.guestYes = body.onWall;
+      const on = s.session.mode === "together" ? !!sh.hostYes && !!sh.guestYes : body.onWall;
+      const renamed = name !== sh.displayName;
+      sh.displayName = name;
+      if (!on) {
         sh.onWall = false;
         sh.decideAt = null;
-      } else if (!sh.onWall || name !== sh.displayName) {
+      } else if (!sh.onWall || renamed) {
         // A new (or changed) request goes back to review.
         sh.onWall = true;
-        sh.displayName = name;
         requestReview(sh);
       }
       save(db);

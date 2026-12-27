@@ -30,6 +30,8 @@ const LEAD_MS = 700;
 const AUTO_BREATH_MS = 1600;
 /** Photos sent over the line: a little smaller than single-booth shots to travel fast. */
 const SEND_WIDTH = 1024;
+/** How long to wait for the other half of a pose before it may be shot again. */
+const HALF_WAIT_MS = 12_000;
 
 type Phase = { kind: "waiting" } | { kind: "counting"; pose: number; take: number; at: number } | { kind: "captured" };
 
@@ -92,6 +94,17 @@ export function TogetherCapture() {
     return -1;
   }, [shots, partners, poses]);
   const done = pose === -1;
+  // My half is in but theirs is still on its way (slow line): wait for it instead of
+  // shooting the same pose again. If it never arrives, the host may shoot it again.
+  const halfIn = !done && !!shots[pose] !== !!partners[pose];
+  const halfKey = `${pose}:${retakes[pose] ?? 0}`;
+  const [lostHalf, setLostHalf] = useState<string | null>(null);
+  useEffect(() => {
+    if (!halfIn) return;
+    const t = window.setTimeout(() => setLostHalf(halfKey), HALF_WAIT_MS);
+    return () => window.clearTimeout(t);
+  }, [halfIn, halfKey]);
+  const waitingHalf = halfIn && lostHalf !== halfKey;
 
   const begin = useCallback((p: number, take: number, at: number) => {
     // The guest may be looking at a photo when the host starts the next pose.
@@ -134,7 +147,7 @@ export function TogetherCapture() {
     [live],
   );
 
-  const canGo = ready && partnerHere && dataOpen && !done && phase.kind === "waiting" && !picker && viewing === null;
+  const canGo = ready && partnerHere && dataOpen && !done && !waitingHalf && phase.kind === "waiting" && !picker && viewing === null;
 
   const start = useCallback(() => {
     if (!host || !canGo || !live) return;
@@ -244,6 +257,8 @@ export function TogetherCapture() {
             ? { title: `Now: ${prompt?.prompt.toLowerCase()}`, sub: "BOTH HOLD STILL WHEN IT HITS 1" }
             : phase.kind === "captured"
               ? { title: "Got you both!", sub: "NICE ONE" }
+              : waitingHalf
+                ? { title: `Pose ${pose + 1}: ${shots[pose] ? `waiting for ${partnerName}'s photo…` : `sending your photo to ${partnerName}…`}`, sub: "SLOW LINE · ONE MOMENT" }
               : host
                 ? {
                     title: `Pose ${pose + 1} of ${poses}: ${prompt?.prompt.toLowerCase()}`,

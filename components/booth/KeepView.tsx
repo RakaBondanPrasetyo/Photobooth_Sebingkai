@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { primaryButton, primaryDisabled } from "@/components/ui/Button";
 import { filterOption } from "@/lib/booth/options";
 import { stripFileName } from "@/lib/booth/files";
+import { api, errorMessage } from "@/lib/api";
 import { getLink } from "@/lib/booth/link";
 import { isComplete, isTogether } from "@/lib/booth/session";
 import type { RoomEvent } from "@/lib/together/channel";
@@ -44,10 +45,23 @@ export function KeepView() {
     return () => window.clearTimeout(t);
   }, []);
   const guest = together && tlink?.role === "guest";
-  const [guestYes, setGuestYes] = useState(false);
+  /** The guest's Memory Wall answer as the host last heard it; null = not heard yet. */
+  const [guestYes, setGuestYes] = useState<boolean | null>(null);
   const [hostYes, setHostYes] = useState(false);
+  const [guestSaving, setGuestSaving] = useState(false);
+  const [guestError, setGuestError] = useState<string | null>(null);
   const me: MyState | null = useMemo(
-    () => (tlink ? { role: tlink.role, name: tlink.name, stage: "keep", checks: { camera: true, light: true, face: true }, timeZone: timeZone() } : null),
+    () =>
+      tlink
+        ? {
+            role: tlink.role,
+            name: tlink.name,
+            stage: "keep",
+            checks: { camera: true, light: true, face: true },
+            timeZone: timeZone(),
+            ...(tlink.role === "host" && getLink() ? { sessionId: getLink()!.id } : {}),
+          }
+        : null,
     [tlink],
   );
   const onRoomEvent = useCallback(
@@ -150,7 +164,7 @@ export function KeepView() {
   // Together Memory Wall (N5): the host's request goes out only with the guest's yes.
   const shareOn = share.phase === "ready" && share.share.onWall;
   useEffect(() => {
-    if (!together || guest || !shareOn || guestYes) return;
+    if (!together || guest || !shareOn || guestYes !== false) return;
     // The guest changed their mind: take the request back.
     const t = window.setTimeout(() => setWall(false, ""), 0);
     return () => window.clearTimeout(t);
@@ -162,6 +176,32 @@ export function KeepView() {
     },
     [room, setWall],
   );
+
+  // Guest: the backend needs the guest's own yes (with the guest token) before the
+  // strip can go up; the host only hears about it once it is saved.
+  const hostSessionId = guest ? room.partner?.state.sessionId : undefined;
+  async function guestWall(v: boolean) {
+    const token = tlink?.guestToken;
+    if (!hostSessionId || !token) return;
+    setGuestSaving(true);
+    setGuestError(null);
+    try {
+      await api.updateShare(hostSessionId, token, { onWall: v });
+      setGuestYes(v);
+      room.send({ type: "consent", from: "guest", onWall: v });
+    } catch (e) {
+      setGuestError(errorMessage(e));
+    } finally {
+      setGuestSaving(false);
+    }
+  }
+  // The host's screen may open (or reload) after the guest answered: say it again.
+  const hostPage = guest && room.partner ? `${room.partner.state.instance}:${room.partner.state.stage}` : undefined;
+  useEffect(() => {
+    if (!guest || !hostPage || guestYes === null) return;
+    room.send({ type: "consent", from: "guest", onWall: guestYes });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the host's page changes
+  }, [guest, hostPage]);
 
   const formats: { id: Format; title: string; sub: string }[] = [
     { id: "png", title: "Strip", sub: `PNG${look.premium ? " HD" : ""} · ${g?.inches.w ?? 2}×${g?.inches.h ?? 6} in` },
@@ -330,20 +370,20 @@ export function KeepView() {
               <hr className="border-line" />
               {guest ? (
                 <WallConsent
-                  yes={guestYes}
+                  yes={guestYes === true}
                   hostYes={hostYes}
                   hostName={partnerName}
-                  onChange={(v) => {
-                    setGuestYes(v);
-                    room.send({ type: "consent", from: "guest", onWall: v });
-                  }}
+                  ready={!!hostSessionId && !!tlink?.guestToken}
+                  busy={guestSaving}
+                  error={guestError}
+                  onChange={(v) => void guestWall(v)}
                 />
               ) : (
                 <ShareGroup
                   view={share}
                   onRetry={retryShare}
                   onWall={together ? hostWall : setWall}
-                  needs={together ? { name: partnerName, yes: guestYes } : undefined}
+                  needs={together ? { name: partnerName, yes: guestYes === true } : undefined}
                 />
               )}
             </>

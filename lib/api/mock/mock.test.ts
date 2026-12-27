@@ -383,4 +383,22 @@ describe("mock API · Together rooms", () => {
     expect((await t.api.getRoom(c2)).room.status).toBe("expired");
     expect(await code(t.api.joinRoom(c2, "Dio"))).toBe("ROOM_EXPIRED");
   });
+
+  it("the Memory Wall needs the host's and the guest's own yes, like the backend", async () => {
+    const { session, sessionToken } = await t.api.createSession(together);
+    const { code: c } = await t.api.createRoom(session.id, sessionToken, { hostName: "Mira" });
+    const { guestToken } = await t.api.joinRoom(c, "Dio");
+    // The guest can't answer before the strip is saved, nor with a made-up token.
+    expect(await code(t.api.updateShare(session.id, guestToken, { onWall: true }))).toBe("NO_STRIP");
+    await uploadStrip(t.api, session.id, sessionToken);
+    expect(await code(t.api.updateShare(session.id, "gst_wrong", { onWall: true }))).toBe("UNAUTHORIZED");
+
+    // The host alone is not enough…
+    expect(await t.api.updateShare(session.id, sessionToken, { onWall: true, displayName: "Mira & Dio" })).toMatchObject({ onWall: false });
+    // …the guest's yes puts it up for review, keeping the host's name.
+    expect(await t.api.updateShare(session.id, guestToken, { onWall: true })).toMatchObject({ onWall: true, wallStatus: "pending", displayName: "Mira & Dio" });
+    expect((await t.api.getShareState(session.id, guestToken)).onWall).toBe(true);
+    // Either one saying no takes it down.
+    expect(await t.api.updateShare(session.id, guestToken, { onWall: false })).toMatchObject({ onWall: false, wallStatus: "off" });
+  });
 });

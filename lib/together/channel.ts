@@ -20,6 +20,11 @@ export interface PeerState {
   timeZone: string;
   /** Random per page load: a new value means they reloaded, so the video line restarts. */
   instance: string;
+  /**
+   * Host only: the booth session, so the guest can save their own Memory Wall consent
+   * (`PATCH /sessions/{id}/share` with the guest token). Not a secret without a token.
+   */
+  sessionId?: string;
 }
 
 export type RoomEvent =
