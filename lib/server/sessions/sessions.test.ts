@@ -74,6 +74,7 @@ import {
 
 const PREMIUM_FRAME_ID = "11111111-1111-4111-8111-111111111111";
 const UNPUBLISHED_FRAME_ID = "22222222-2222-4222-8222-222222222222";
+const NEWS_FRAME_ID = "33333333-3333-4333-8333-333333333333";
 
 function seedTestFrames() {
   frameStore.set(PREMIUM_FRAME_ID, {
@@ -344,6 +345,39 @@ describe("Session API service", () => {
     const pose1 = await patchAuthorizedSession(id, token, { retakePose: 1 });
     expect(pose1.ok).toBe(true);
     expect(sessionStore.get(id)?.retakes).toEqual([3, 1]);
+  });
+
+  it("Q33: a Free session with a Free frame follows the frame's layout (newspaper 1x2)", async () => {
+    frameStore.set(NEWS_FRAME_ID, {
+      ...frameStore.get(PREMIUM_FRAME_ID)!,
+      id: NEWS_FRAME_ID,
+      slug: "double-trouble",
+      name: "Double Trouble",
+      tier: "free",
+      booth: "free",
+      layout: "1x2",
+      slots: [
+        { x: 60, y: 300, w: 480, h: 560 },
+        { x: 60, y: 900, w: 480, h: 560 },
+      ],
+    });
+    const settings = { ...validFreePayload().settings, frameId: "double-trouble", layout: "1x2" };
+
+    const created = await createBoothSession(validFreePayload({ settings }), "203.0.113.70");
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.data.session.settings.layout).toBe("1x2");
+
+    // Customize sends the whole settings object again: still accepted.
+    const patched = await patchAuthorizedSession(created.data.session.id, created.data.sessionToken, { settings });
+    expect(patched.ok).toBe(true);
+
+    // Without a frame, 1x2 is still not a Free layout.
+    const bare = await createBoothSession(
+      validFreePayload({ settings: { ...validFreePayload().settings, layout: "1x2" } }),
+      "203.0.113.71",
+    );
+    expect(bare.ok).toBe(false);
   });
 
   it("rate-limits Free session creation per IP", async () => {

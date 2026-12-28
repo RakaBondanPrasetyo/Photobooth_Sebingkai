@@ -92,7 +92,12 @@ export const createSessionSchema = z
         message: "Solo booths require single mode.",
       });
     }
-    if (data.tier === "free" && !freeLayoutIds.includes(data.settings.layout as (typeof freeLayoutIds)[number])) {
+    // Q33: a Free frame (e.g. a 1x2 newspaper) decides the layout; the service checks it against the frame.
+    if (
+      data.tier === "free" &&
+      !data.settings.frameId &&
+      !freeLayoutIds.includes(data.settings.layout as (typeof freeLayoutIds)[number])
+    ) {
       ctx.addIssue({
         code: "custom",
         path: ["settings", "layout"],

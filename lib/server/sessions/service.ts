@@ -373,16 +373,17 @@ export async function patchAuthorizedSession(
           };
         }
       } else {
-        const validFreeLayout = freeLayoutSchema.safeParse(s.layout);
-        if (!validFreeLayout.success) {
+        // Q33: the layout of the Free frame in use is fine too (e.g. a 1x2 newspaper).
+        const fromFrame = !!currentFrame && s.layout === currentFrame.layout;
+        if (!fromFrame && !freeLayoutSchema.safeParse(s.layout).success) {
           return {
             ok: false,
             status: 400,
             code: "INVALID_LAYOUT",
-            message: "Free sessions only support 1x4, 2x2, or 1x3 layouts.",
+            message: "Free sessions only support 1x4, 2x2, or 1x3 layouts, or the layout of the selected frame.",
           };
         }
-        patch.layout = validFreeLayout.data;
+        patch.layout = s.layout;
       }
     }
 
