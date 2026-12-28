@@ -64,6 +64,16 @@ describe("live API client", () => {
     expect(items[0]).toMatchObject({ status: "approved", requestedAt: "2026-12-24T10:00:00.000Z", decidedAt: "2026-12-25T10:00:00.000Z" });
   });
 
+  it("sends a cleared tag and description as null, so the backend drops the old ones", async () => {
+    const fetch = mockFetch(200, { frame: {} });
+    const body = { id: "f", name: "F", category: "classic", tier: "premium", layout: "1x1", slots: [{ x: 0, y: 0, w: 100, h: 100 }], caption: null, published: true } as const;
+    await liveApi.adminUpdateFrame("f", { ...body, slots: [...body.slots], tag: undefined, description: undefined });
+    await liveApi.adminUpdateFrame("f", { ...body, slots: [...body.slots], tag: "new", description: "Hi" });
+    const sent = (fetch.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(init.body as string));
+    expect(sent[0]).toMatchObject({ tag: null, description: null, published: true });
+    expect(sent[1]).toMatchObject({ tag: "new", description: "Hi" });
+  });
+
   it("creates a session without a token", async () => {
     const fetch = mockFetch(201, { session: { id: "ses_1" }, sessionToken: "tok" });
     const res = await liveApi.createSession({

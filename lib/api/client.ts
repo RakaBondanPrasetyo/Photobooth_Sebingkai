@@ -95,7 +95,10 @@ export const liveApi: Api = {
   adminMe: () => request("GET", "/admin/me"),
   adminListFrames: () => request("GET", "/admin/frames"),
   adminCreateFrame: (body) => request("POST", "/admin/frames", { body }),
-  adminUpdateFrame: (id, body) => request("PATCH", `/admin/frames/${enc(id)}`, { body }),
+  // PATCH leaves out-of-body fields as they are, and JSON drops `undefined`: a cleared tag or
+  // description has to go as null, or the old one stays.
+  adminUpdateFrame: (id, body) =>
+    request("PATCH", `/admin/frames/${enc(id)}`, { body: { ...body, tag: body.tag ?? null, description: body.description ?? null } }),
   adminDeleteFrame: (id) => request("DELETE", `/admin/frames/${enc(id)}`),
   adminUploadOverlay: (id, png) => request("PUT", `/admin/frames/${enc(id)}/overlay`, { body: png }),
   async adminListWall(status) {
