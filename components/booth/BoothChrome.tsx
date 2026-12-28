@@ -2,8 +2,27 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Eyebrow, primaryButton, primaryDisabled, secondaryButton } from "@/components/ui/Button";
+
+/* ---------- Live preview jump ---------- */
+
+/**
+ * Customize: picking a frame far down the list brings the live preview back into view
+ * (owner, 28 Dec 2026). Does nothing when the preview is already on screen.
+ */
+export function usePreviewJump() {
+  const ref = useRef<HTMLElement>(null);
+  const jump = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const top = el.getBoundingClientRect().top;
+    if (top >= -8 && top < window.innerHeight / 2) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }, []);
+  return [ref, jump] as const;
+}
 
 /* ---------- Header (Figma "Header": eyebrow, headline, intro, handwritten hint) ---------- */
 

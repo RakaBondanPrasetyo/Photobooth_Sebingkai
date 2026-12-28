@@ -9,7 +9,7 @@ import { clampCaption, isTogether, validateEmail } from "@/lib/booth/session";
 import { api, errorMessage } from "@/lib/api";
 import { saveFreeSession } from "@/lib/booth/remote";
 import { clearShots, getBooth, updateSettings, useBooth } from "@/lib/booth/store";
-import { FooterBar, GroupLabel, StageTop, StepHeader, StepSlide } from "./BoothChrome";
+import { FooterBar, GroupLabel, StageTop, StepHeader, StepSlide, usePreviewJump } from "./BoothChrome";
 import { ColorSwatches, Segmented, useToday } from "./Controls";
 import { FrameCard } from "./PremiumCustomizeView";
 import { StripPreview, useFilterCss } from "./StripPreview";
@@ -49,6 +49,7 @@ export function CustomizeView() {
   const frame = look.frame;
   const freeFrames = look.allFrames ?? [];
   const design = look.design ?? freeDesign(settings.layout, settings.frameColor);
+  const [previewRef, jumpToPreview] = usePreviewJump();
   const pickFrame = (frameId: string | null) => {
     if (frameId === settings.frameId) return;
     updateSettings({ frameId });
@@ -99,10 +100,11 @@ export function CustomizeView() {
         }
       />
       <div className="mt-6 grid gap-6 lg:mt-[38px] lg:grid-cols-[520fr_736fr] lg:gap-10">
-        {/* Preview stage (21:284) */}
+        {/* Preview stage (21:284): one fixed height on desktop, same as Premium (owner, 28 Dec 2026). */}
         <section
+          ref={previewRef}
           aria-label="Live preview"
-          className="flex flex-col items-center justify-between gap-4 rounded-md bg-ink p-4 shadow-[5px_5px_0_var(--color-ink)] md:p-5 lg:sticky lg:top-6 lg:min-h-[478px] lg:self-start"
+          className="flex flex-col items-center justify-between gap-4 rounded-md bg-ink p-4 shadow-[5px_5px_0_var(--color-ink)] md:p-5 scroll-mt-6 lg:h-[805px] lg:self-start"
         >
           <div className="w-full">
             <StageTop
@@ -158,7 +160,10 @@ export function CustomizeView() {
                     key={f.id}
                     frame={f}
                     selected={f.id === settings.frameId}
-                    onPick={() => pickFrame(f.id === settings.frameId ? null : f.id)}
+                    onPick={() => {
+                      pickFrame(f.id === settings.frameId ? null : f.id);
+                      jumpToPreview();
+                    }}
                     date={date}
                   />
                 ))}

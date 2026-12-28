@@ -14,7 +14,7 @@ import { clampCaption, isTogether, validateEmail } from "@/lib/booth/session";
 import { pairNames, TogetherFields, validateHostName } from "@/components/together/TogetherFields";
 import { clearShots, getBooth, updateSettings, useBooth } from "@/lib/booth/store";
 import { premiumDesign } from "@/lib/frames/design";
-import { FooterBar, GroupLabel, StageTop, StepHeader, StepSlide } from "./BoothChrome";
+import { FooterBar, GroupLabel, StageTop, StepHeader, StepSlide, usePreviewJump } from "./BoothChrome";
 import { useToday } from "./Controls";
 import { QrisModal } from "./QrisModal";
 import { StripPreview, useFilterCss } from "./StripPreview";
@@ -48,6 +48,7 @@ export function PremiumCustomizeView() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [payLink, setPayLink] = useState<SessionLink | null>(null);
   const emailRef = useRef<HTMLInputElement>(null);
+  const [previewRef, jumpToPreview] = usePreviewJump();
   const nameRef = useRef<HTMLInputElement>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   // Together host on Premium (Figma D3b/D3c 73:3157, 73:3564): host pays, guest joins free (K8).
@@ -110,10 +111,11 @@ export function PremiumCustomizeView() {
         }
       />
       <div className="mt-6 grid gap-6 lg:mt-[38px] lg:grid-cols-[520fr_736fr] lg:gap-10">
-        {/* Preview stage: keeps its own height and stays in view while the frame list scrolls (owner, 28 Dec 2026). */}
+        {/* Preview stage: one fixed height on desktop, the Celebration-tab size (owner, 28 Dec 2026). */}
         <section
+          ref={previewRef}
           aria-label="Live preview"
-          className="flex flex-col items-center justify-between gap-4 rounded-md bg-ink p-4 shadow-[5px_5px_0_var(--color-ink)] md:p-5 lg:sticky lg:top-6 lg:min-h-[478px] lg:self-start"
+          className="flex flex-col items-center justify-between gap-4 rounded-md bg-ink p-4 shadow-[5px_5px_0_var(--color-ink)] md:p-5 scroll-mt-6 lg:h-[805px] lg:self-start"
         >
           <div className="w-full">
             <StageTop left="LIVE PREVIEW" right={pair ? `${look.poses} POSES · ${pair.host} + ${pair.guest}`.toUpperCase() : `${look.poses} POSES · 2×6 IN`} />
@@ -179,7 +181,10 @@ export function PremiumCustomizeView() {
                         key={f.id}
                         frame={f}
                         selected={f.id === settings.frameId}
-                        onPick={() => updateSettings({ frameId: f.id })}
+                        onPick={() => {
+                          updateSettings({ frameId: f.id });
+                          jumpToPreview();
+                        }}
                         date={date}
                       />
                     ))
