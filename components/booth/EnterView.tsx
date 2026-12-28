@@ -7,6 +7,7 @@ import { COUNTDOWNS, filterOption, SHUTTER_MODES } from "@/lib/booth/options";
 import { saveLook } from "@/lib/booth/remote";
 import { getBooth, updateSettings, useBooth } from "@/lib/booth/store";
 import { classifyLight, LIGHT_COPY, lightBars } from "@/lib/camera/light";
+import { sceneOption } from "@/lib/camera/scenes";
 import { useCamera } from "@/lib/camera/useCamera";
 import { useLightCheck } from "@/lib/camera/useLightCheck";
 import { FACE_COPY } from "@/lib/camera/face";
@@ -14,7 +15,7 @@ import { useFaceCheck } from "@/lib/camera/useFaceCheck";
 import { FooterBar, GroupLabel, StageTop, StepHeader, StepSlide } from "./BoothChrome";
 import { BoothInterior } from "./BoothInterior";
 import { CameraError } from "./CameraError";
-import { FilterChips, GlowControl, IntensitySlider, Segmented, Toggle } from "./Controls";
+import { BackgroundControl, FilterChips, GlowControl, IntensitySlider, Segmented, Toggle } from "./Controls";
 import { CameraIcon, FaceScanIcon, PersonIcon, SunIcon } from "./icons";
 import { useFilterCss } from "./StripPreview";
 import { useSessionGuard } from "./useSessionGuard";
@@ -39,7 +40,7 @@ export function EnterView() {
   useSessionGuard();
   const { settings } = useBooth();
   const videoRef = useRef<HTMLVideoElement>(null);
-  const camera = useCamera(videoRef);
+  const camera = useCamera(videoRef, settings.background);
   const ready = camera.status === "ready";
   const luma = useLightCheck(videoRef, ready);
   const light = luma === null ? null : classifyLight(luma);
@@ -143,7 +144,7 @@ export function EnterView() {
 
         {/* Look (derived from the Customize options panel 21:310): filter + Glow on the live camera. */}
         <section
-          aria-label="Filter and glow"
+          aria-label="Filter, glow and background"
           className="grid gap-5 rounded-md border-[1.5px] border-(--color-dashed) bg-cream px-4 py-5 shadow-[3px_3px_0_var(--color-ink)] md:grid-cols-[minmax(0,1fr)_240px] md:gap-7 md:px-6"
         >
           <div className="flex flex-col gap-3">
@@ -158,6 +159,11 @@ export function EnterView() {
           <div className="flex flex-col gap-3 border-t border-line pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-6">
             <GroupLabel label="EFFECT" value={settings.glow > 0 ? `glow ${settings.glow}%` : "off"} />
             <GlowControl value={settings.glow} onChange={(glow) => updateSettings({ glow })} />
+          </div>
+          {/* Background (owner decision 28 Dec 2026): each person sets their own camera. */}
+          <div className="flex flex-col gap-3 border-t border-line pt-4 md:col-span-2">
+            <GroupLabel label="BACKGROUND" value={settings.background.mode === "off" ? "off" : settings.background.mode === "blur" ? `blur ${settings.background.blur}%` : sceneOption(settings.background.scene).label} />
+            <BackgroundControl value={settings.background} onChange={(background) => updateSettings({ background })} />
           </div>
         </section>
         </div>

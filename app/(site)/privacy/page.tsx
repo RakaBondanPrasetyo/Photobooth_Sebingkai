@@ -73,6 +73,10 @@ export default function PrivacyPage() {
               No video or photo is sent anywhere to do this. To run the face check your browser downloads a small detection model from a public
               content network; no image goes with that request.
             </Item>
+            <Item label="Background blur and scenes.">
+              If you pick one, your browser separates you from the background with a small model downloaded the same way. This also runs
+              only on your device; no video or photo is sent anywhere to do it.
+            </Item>
             <Item label="Your session in progress.">
               While you shoot, your photos and settings are kept in your browser&apos;s storage so a refresh doesn&apos;t lose them. Starting a new
               strip clears them; you can also clear them from your browser settings.

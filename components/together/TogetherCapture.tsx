@@ -18,7 +18,7 @@ import { playShutter } from "@/lib/booth/shutter";
 import { retakePose, setPartnerClip, setPartnerShot, setShot, setShotClip, useBooth } from "@/lib/booth/store";
 import { isWide } from "@/lib/frames/design";
 import { createClipRecorder } from "@/lib/camera/clip";
-import { cameraStream, grabFrame, useCamera } from "@/lib/camera/useCamera";
+import { grabFrame, useCamera, useCameraOutput } from "@/lib/camera/useCamera";
 import type { RoomEvent } from "@/lib/together/channel";
 import { getTogether, type TogetherLink } from "@/lib/together/link";
 import type { MyState } from "@/lib/together/live";
@@ -54,7 +54,7 @@ export function TogetherCapture() {
   const [link, setLink] = useState<TogetherLink | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const camera = useCamera(videoRef);
+  const camera = useCamera(videoRef, settings.background);
   const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity, settings.glow);
   const look = useBoothLook(settings);
   const { poses } = look;
@@ -134,9 +134,10 @@ export function TogetherCapture() {
   const myName = link?.name ?? "You";
   const names = { host: host ? myName : partnerName, guest: host ? partnerName : myName };
 
+  const output = useCameraOutput();
   useEffect(() => {
-    if (ready) live?.setLocalStream(cameraStream());
-  }, [ready, live]);
+    if (ready) live?.setLocalStream(output);
+  }, [ready, live, output]);
 
   // Their photos arrive over the data channel.
   useEffect(

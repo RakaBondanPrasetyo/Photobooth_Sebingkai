@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FooterBar, GroupLabel, StepHeader, StepSlide } from "@/components/booth/BoothChrome";
 import { BoothInterior } from "@/components/booth/BoothInterior";
 import { CameraError } from "@/components/booth/CameraError";
-import { FilterChips, GlowControl, IntensitySlider, Segmented, Toggle } from "@/components/booth/Controls";
+import { BackgroundControl, FilterChips, GlowControl, IntensitySlider, Segmented, Toggle } from "@/components/booth/Controls";
 import { PersonIcon, SmileIcon } from "@/components/booth/icons";
 import { useFilterCss } from "@/components/booth/StripPreview";
 import { useSessionGuard } from "@/components/booth/useSessionGuard";
@@ -15,7 +15,8 @@ import { COUNTDOWNS, filterOption, SHUTTER_MODES } from "@/lib/booth/options";
 import { saveLook } from "@/lib/booth/remote";
 import { getBooth, updateSettings, useBooth } from "@/lib/booth/store";
 import { classifyLight, LIGHT_COPY, lightBars } from "@/lib/camera/light";
-import { cameraStream, useCamera } from "@/lib/camera/useCamera";
+import { sceneOption } from "@/lib/camera/scenes";
+import { useCamera, useCameraOutput } from "@/lib/camera/useCamera";
 import { useLightCheck } from "@/lib/camera/useLightCheck";
 import type { RoomEvent } from "@/lib/together/channel";
 import type { MyState } from "@/lib/together/live";
@@ -43,7 +44,7 @@ export function TogetherEnter() {
   // Read the clock in the browser only.
   const [clock, setClock] = useState<Date | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const camera = useCamera(videoRef);
+  const camera = useCamera(videoRef, settings.background);
   const ready = camera.status === "ready";
   const luma = useLightCheck(videoRef, ready);
   const light = luma === null ? null : classifyLight(luma);
@@ -92,10 +93,11 @@ export function TogetherEnter() {
     [host, router],
   );
   const { live, partner, send, remoteStream, video } = useRoom(link?.code ?? null, link?.role ?? null, me, onEvent);
-  // Our camera goes to the partner as soon as it is on (phase 7b).
+  // Our camera goes to the partner as soon as it is on (phase 7b), with its background effect.
+  const output = useCameraOutput();
   useEffect(() => {
-    if (ready) live?.setLocalStream(cameraStream());
-  }, [ready, live]);
+    if (ready) live?.setLocalStream(output);
+  }, [ready, live, output]);
   const seeThem = !!remoteStream && video === "connected";
   const partnerHere = !!partner?.here;
 
@@ -258,7 +260,7 @@ export function TogetherEnter() {
 
           {/* The look is one per strip: the host picks it (derived from Enter's look panel). */}
           <section
-            aria-label="Filter and glow"
+            aria-label="Filter, glow and background"
             className="grid gap-5 rounded-md border-[1.5px] border-(--color-dashed) bg-cream px-4 py-5 shadow-[3px_3px_0_var(--color-ink)] md:grid-cols-[minmax(0,1fr)_240px] md:gap-7 md:px-6"
           >
             {host ? (
@@ -282,6 +284,11 @@ export function TogetherEnter() {
                 {settings.glow > 0 ? ` · Glow ${settings.glow}%` : ""} — your camera shows it live.
               </p>
             )}
+            {/* Background (owner decision 28 Dec 2026): each person sets their own camera. */}
+            <div className="flex flex-col gap-3 border-t border-line pt-4 md:col-span-2">
+              <GroupLabel label="BACKGROUND · YOURS" value={settings.background.mode === "off" ? "off" : settings.background.mode === "blur" ? `blur ${settings.background.blur}%` : sceneOption(settings.background.scene).label} />
+              <BackgroundControl value={settings.background} onChange={(background) => updateSettings({ background })} />
+            </div>
           </section>
         </div>
 

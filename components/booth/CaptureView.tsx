@@ -56,7 +56,7 @@ export function CaptureView() {
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
-  const camera = useCamera(videoRef);
+  const camera = useCamera(videoRef, settings.background);
   // Wait for shots saved before a refresh, so the sequence resumes at the right pose.
   const ready = camera.status === "ready" && restored;
   const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity, settings.glow);

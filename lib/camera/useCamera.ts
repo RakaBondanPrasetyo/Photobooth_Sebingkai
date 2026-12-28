@@ -1,7 +1,16 @@
 "use client";
 
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  backgroundSnapshot,
+  type BackgroundStatus,
+  claimBackground,
+  releaseBackground,
+  subscribeBackground,
+  updateBackground,
+} from "./background";
 import { type CameraErrorKind, classifyCameraError } from "./errors";
+import type { BackgroundSettings } from "./scenes";
 
 export type CameraStatus = "starting" | "ready" | "error";
 
@@ -55,9 +64,23 @@ function release(stream: MediaStream) {
   }, RELEASE_AFTER_MS);
 }
 
-/** The live camera stream, if a booth page has it open (Together sends it over WebRTC). */
+/**
+ * The live camera stream, if a booth page has it open (Together sends it over WebRTC).
+ * With a background effect on, this is the processed stream.
+ */
 export function cameraStream(): MediaStream | null {
-  return shared?.stream.active ? shared.stream : null;
+  if (!shared?.stream.active) return null;
+  return backgroundSnapshot().output ?? shared.stream;
+}
+
+/** Background effect state, for the controls (loading / failed / too slow). */
+export function useBackgroundStatus(): BackgroundStatus {
+  return useSyncExternalStore(subscribeBackground, () => backgroundSnapshot().status, () => "off");
+}
+
+/** The stream to send to the partner; changes when a background effect turns on or off. */
+export function useCameraOutput(): MediaStream | null {
+  return useSyncExternalStore(subscribeBackground, () => backgroundSnapshot().output, () => null);
 }
 
 /**
@@ -65,12 +88,20 @@ export function cameraStream(): MediaStream | null {
  * Next.js keeps hidden pages mounted (Activity) but runs effect cleanup when a page is hidden,
  * so the camera light goes off shortly after the person leaves the booth.
  */
-export function useCamera(videoRef: RefObject<HTMLVideoElement | null>): CameraState {
+export function useCamera(videoRef: RefObject<HTMLVideoElement | null>, background: BackgroundSettings | null = null): CameraState {
   const [status, setStatus] = useState<CameraStatus>("starting");
   const [error, setError] = useState<CameraErrorKind | null>(null);
   const [resolution, setResolution] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const streamRef = useRef<MediaStream | null>(null);
+  const claimRef = useRef<symbol | null>(null);
+  const bgRef = useRef(background);
+  const output = useSyncExternalStore(subscribeBackground, () => backgroundSnapshot().output, () => null);
+
+  // Declared before the camera effect, so it already holds the latest choice when that runs.
+  useEffect(() => {
+    bgRef.current = background;
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -91,8 +122,9 @@ export function useCamera(videoRef: RefObject<HTMLVideoElement | null>): CameraS
           return;
         }
         streamRef.current = stream;
+        claimRef.current = claimBackground(stream, bgRef.current);
         if (video) {
-          video.srcObject = stream;
+          video.srcObject = backgroundSnapshot().output ?? stream;
           video.muted = true;
           video.playsInline = true;
           // Not awaited: play() can stay pending (hidden tab, iOS) although the stream is live.
@@ -112,11 +144,33 @@ export function useCamera(videoRef: RefObject<HTMLVideoElement | null>): CameraS
     start();
     return () => {
       cancelled = true;
+      if (claimRef.current) releaseBackground(claimRef.current);
+      claimRef.current = null;
       if (streamRef.current) release(streamRef.current);
       streamRef.current = null;
       if (video) video.srcObject = null;
     };
   }, [videoRef, attempt]);
+
+  // Background effect changes (Enter controls) go to the processor.
+  const mode = background?.mode ?? "off";
+  const blur = background?.blur ?? 0;
+  const scene = background?.scene ?? null;
+  useEffect(() => {
+    if (claimRef.current) updateBackground(claimRef.current, bgRef.current);
+  }, [mode, blur, scene, status]);
+
+  // Show the processed stream when it is ready, the plain camera otherwise.
+  useEffect(() => {
+    const video = videoRef.current;
+    const raw = streamRef.current;
+    if (!video || !raw || status !== "ready") return;
+    const next = output && (output === raw || output.active) ? output : raw;
+    if (video.srcObject !== next) {
+      video.srcObject = next;
+      void video.play().catch(() => undefined);
+    }
+  }, [output, status, videoRef]);
 
   const retry = useCallback(() => setAttempt((a) => a + 1), []);
   return { status, error, resolution, retry };

@@ -1,3 +1,4 @@
+import { type BackgroundSettings, DEFAULT_BACKGROUND, sanitizeBackground } from "@/lib/camera/scenes";
 import { FILTER_IDS, type FilterId } from "@/lib/filters/matrix";
 import {
   BOOTHS,
@@ -38,6 +39,8 @@ export interface BoothSettings {
   filterIntensity: number;
   /** Glow (beauty) strength 0–100 on top of the filter; 0 = off (owner request, 12 Dec 2026). */
   glow: number;
+  /** Background blur or scene behind the person, chosen in Enter; stays on this device (owner, 28 Dec 2026). */
+  background: BackgroundSettings;
   layout: LayoutId;
   caption: string;
   email: string;
@@ -54,6 +57,7 @@ export const DEFAULT_SETTINGS: BoothSettings = {
   filter: "warm",
   filterIntensity: 100, // N1
   glow: 0,
+  background: DEFAULT_BACKGROUND,
   layout: "1x4",
   caption: "",
   email: "",
@@ -94,6 +98,7 @@ export function sanitizeSettings(raw: unknown): BoothSettings {
     filter: pick(r.filter, FILTER_IDS, DEFAULT_SETTINGS.filter),
     filterIntensity: Number.isFinite(intensity) ? Math.round(Math.min(100, Math.max(0, intensity))) : 100,
     glow: Number.isFinite(glow) ? Math.round(Math.min(100, Math.max(0, glow))) : 0,
+    background: sanitizeBackground(r.background),
     layout: pick(r.layout, LAYOUTS.map((l) => l.id), DEFAULT_SETTINGS.layout),
     caption: typeof r.caption === "string" ? clampCaption(r.caption) : "",
     email: typeof r.email === "string" ? r.email.slice(0, 254) : "",

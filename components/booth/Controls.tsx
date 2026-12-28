@@ -1,6 +1,9 @@
 "use client";
 
-import { type ReactNode, useSyncExternalStore, useId } from "react";
+import { type ReactNode, useEffect, useId, useRef, useSyncExternalStore } from "react";
+import { type BackgroundStatus, retryBackground } from "@/lib/camera/background";
+import { type BackgroundSettings, SCENES, type SceneId, sceneCanvas } from "@/lib/camera/scenes";
+import { useBackgroundStatus } from "@/lib/camera/useCamera";
 import { FILTERS, FRAME_COLORS, type FrameColor } from "@/lib/booth/options";
 import { stripDate } from "@/lib/booth/session";
 import type { FilterId } from "@/lib/filters/matrix";
@@ -210,5 +213,88 @@ export function GlowControl({ value, onChange, tone = "light" }: { value: number
       </div>
       {value > 0 && <IntensitySlider value={value} onChange={(v) => onChange(Math.max(5, v))} tone={tone} label="STRENGTH" />}
     </div>
+  );
+}
+
+/* ---------- Background: Off / Blur / Scene (owner decision 28 Dec 2026) ---------- */
+
+const BACKGROUND_NOTE: Partial<Record<BackgroundStatus, string>> = {
+  loading: "Getting the background ready…",
+  failed: "Couldn't load the background effect, so the camera stays plain.",
+  slow: "This device is too slow for background effects, so the camera stays plain.",
+};
+
+export function BackgroundControl({ value, onChange }: { value: BackgroundSettings; onChange: (v: BackgroundSettings) => void }) {
+  const status = useBackgroundStatus();
+  const note = value.mode === "off" ? null : BACKGROUND_NOTE[status];
+  return (
+    <div className="flex flex-col gap-3">
+      <Segmented
+        label="Background"
+        value={value.mode}
+        onChange={(mode) => onChange({ ...value, mode })}
+        options={[
+          { value: "off", label: "Off" },
+          { value: "blur", label: "Blur" },
+          { value: "scene", label: "Scene" },
+        ]}
+      />
+      {value.mode === "blur" && (
+        <IntensitySlider value={value.blur} onChange={(blur) => onChange({ ...value, blur: Math.max(5, blur) })} label="STRENGTH" />
+      )}
+      {value.mode === "scene" && (
+        <div role="radiogroup" aria-label="Scenes" className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+          {SCENES.map((s) => {
+            const on = s.id === value.scene;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                aria-label={s.label}
+                title={s.label}
+                onClick={() => onChange({ ...value, scene: s.id })}
+                className={`flex flex-col items-center gap-1 rounded-sm ${focusRing}`}
+              >
+                <SceneThumb id={s.id} on={on} />
+                <span className={`text-[11px] leading-tight ${on ? "font-medium" : "text-muted"}`}>{s.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {note && (
+        <p aria-live="polite" className={`text-xs leading-[18px] ${status === "loading" ? "text-muted" : "text-curtain-red"}`}>
+          {note}{" "}
+          {status === "failed" && (
+            <button type="button" onClick={retryBackground} className="font-medium text-ink underline underline-offset-2">
+              Try again
+            </button>
+          )}
+        </p>
+      )}
+      {value.mode !== "off" && !note && <p className="text-xs leading-[18px] text-muted">Works best with good light and a plain wall behind you.</p>}
+    </div>
+  );
+}
+
+function SceneThumb({ id, on }: { id: SceneId; on: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    c.getContext("2d")!.drawImage(sceneCanvas(id, 160, 120), 0, 0, c.width, c.height);
+  }, [id]);
+  return (
+    <canvas
+      ref={ref}
+      width={160}
+      height={120}
+      aria-hidden
+      className={`aspect-[4/3] w-full rounded-sm border-2 transition-[border-color,box-shadow] duration-150 ${
+        on ? "border-ink shadow-[2px_2px_0_var(--color-ink)]" : "border-transparent"
+      }`}
+    />
   );
 }
