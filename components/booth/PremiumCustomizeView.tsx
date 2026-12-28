@@ -110,10 +110,10 @@ export function PremiumCustomizeView() {
         }
       />
       <div className="mt-6 grid gap-6 lg:mt-[38px] lg:grid-cols-[520fr_736fr] lg:gap-10">
-        {/* Preview stage */}
+        {/* Preview stage: keeps its own height and stays in view while the frame list scrolls (owner, 28 Dec 2026). */}
         <section
           aria-label="Live preview"
-          className="flex flex-col items-center justify-between gap-4 rounded-md bg-ink p-4 shadow-[5px_5px_0_var(--color-ink)] md:p-5 lg:min-h-[478px]"
+          className="flex flex-col items-center justify-between gap-4 rounded-md bg-ink p-4 shadow-[5px_5px_0_var(--color-ink)] md:p-5 lg:sticky lg:top-6 lg:min-h-[478px] lg:self-start"
         >
           <div className="w-full">
             <StageTop left="LIVE PREVIEW" right={pair ? `${look.poses} POSES · ${pair.host} + ${pair.guest}`.toUpperCase() : `${look.poses} POSES · 2×6 IN`} />

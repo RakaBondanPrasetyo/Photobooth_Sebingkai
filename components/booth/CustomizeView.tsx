@@ -102,7 +102,7 @@ export function CustomizeView() {
         {/* Preview stage (21:284) */}
         <section
           aria-label="Live preview"
-          className="flex flex-col items-center justify-between gap-4 rounded-md bg-ink p-4 shadow-[5px_5px_0_var(--color-ink)] md:p-5 lg:min-h-[478px]"
+          className="flex flex-col items-center justify-between gap-4 rounded-md bg-ink p-4 shadow-[5px_5px_0_var(--color-ink)] md:p-5 lg:sticky lg:top-6 lg:min-h-[478px] lg:self-start"
         >
           <div className="w-full">
             <StageTop
