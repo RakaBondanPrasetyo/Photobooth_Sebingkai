@@ -8,6 +8,7 @@ import { filterOption, posePrompt } from "@/lib/booth/options";
 import { canRetake, nextPose, retakesLeft } from "@/lib/booth/session";
 import { playShutter } from "@/lib/booth/shutter";
 import { retakePose, setShot, setShotClip, useBooth } from "@/lib/booth/store";
+import { isWide } from "@/lib/frames/design";
 import { createClipRecorder } from "@/lib/camera/clip";
 import { grabFrame, useCamera } from "@/lib/camera/useCamera";
 import { FooterBar, StageTop, StepHeader, StepSlide } from "./BoothChrome";
@@ -296,7 +297,7 @@ export function CaptureView() {
               shots={shots.map((s) => s?.url ?? null)}
               activeIndex={done ? -1 : pose}
               onSlotClick={busy ? undefined : setViewing}
-              className={!look.premium && settings.layout === "2x2" ? "w-[150px] lg:w-full" : "w-[110px] lg:w-[128px]"}
+              className={isWide(look.design) ? "w-[150px] lg:w-full" : "w-[110px] lg:w-[128px]"}
             />
           )}
           {filled > 0 && !busy && <p className="text-center text-xs text-muted">Tap a photo to see it up close or retake it.</p>}

@@ -103,10 +103,12 @@ export function buildFrameStoragePath(
   return `frames/${slug}/${kind}-${Date.now()}-${suffix}.${ext}`;
 }
 
-/** Sizes an overlay may have (API_CONTRACT Q17): the 600×1800 base canvas or its 2× version. */
+/** Sizes an overlay may have (API_CONTRACT Q17): the 600×1800 strip or the wide 1200×1800 page (Q32), and their 2× versions. */
 export const OVERLAY_SIZES = [
   { width: 600, height: 1800 },
   { width: 1200, height: 3600 },
+  { width: 1200, height: 1800 },
+  { width: 2400, height: 3600 },
 ] as const;
 
 /** Reads width/height from a PNG's IHDR chunk without decoding the image. */
@@ -143,14 +145,14 @@ export function validateOverlayPng(
       ok: false,
       status: 400,
       code: "INVALID_OVERLAY_SIZE",
-      message: `Overlay must be 600×1800 or 1200×3600 px (got ${size.width}×${size.height}).`,
+      message: `Overlay must be 600×1800 or 1200×3600 px (strip), or 1200×1800 or 2400×3600 px (wide) (got ${size.width}×${size.height}).`,
     };
   }
   return { ok: true };
 }
 
-/** Low-res thumbnail (200 px wide PNG, transparency kept) for the public frame list. */
+/** Low-res thumbnail (600 px tall PNG: 200 px wide for a strip, 400 px for a wide frame; transparency kept) for the public frame list. */
 export async function makeFrameThumbnail(png: Buffer): Promise<Buffer> {
   const { default: sharp } = await import("sharp");
-  return sharp(png).resize({ width: 200 }).png({ compressionLevel: 9 }).toBuffer();
+  return sharp(png).resize({ height: 600 }).png({ compressionLevel: 9 }).toBuffer();
 }

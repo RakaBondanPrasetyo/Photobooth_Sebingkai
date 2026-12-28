@@ -1,4 +1,4 @@
-import { FRAME_CANVAS } from "@/lib/frames/schema";
+import { FRAME_CANVAS, type FrameCanvas, WIDE_CANVAS } from "@/lib/frames/schema";
 
 export type Slot = { x: number; y: number; w: number; h: number };
 
@@ -7,13 +7,17 @@ const CLEAR = 32;
 /** Windows smaller than this share of the strip are specks, not slots. */
 const MIN_AREA = 0.015;
 
+/** The canvas for art of this size: 1:3 is the strip, 2:3 the wide 4×6 print. */
+export const artCanvas = (width: number, height: number): FrameCanvas => (width / height > 0.5 ? WIDE_CANVAS : FRAME_CANVAS);
+
 /**
  * Photo windows in a frame's overlay art: the transparent areas fully inside the
  * art (a transparent margin touching the edge is not a slot). Works on a grid of
- * `step` px for speed; returns slots in base px (600 × 1800), top to bottom, left
+ * `step` px for speed; returns slots in base px of its canvas, top to bottom, left
  * to right. `alpha` is one byte per pixel, `width × height`, any scale.
  */
 export function detectSlots(alpha: Uint8Array | Uint8ClampedArray, width: number, height: number, step = 4): Slot[] {
+  const canvas = artCanvas(width, height);
   const gw = Math.floor(width / step);
   const gh = Math.floor(height / step);
   const clear = new Uint8Array(gw * gh);
@@ -48,8 +52,8 @@ export function detectSlots(alpha: Uint8Array | Uint8ClampedArray, width: number
       }
     }
     if (edge || count < MIN_AREA * gw * gh) continue;
-    const sx = FRAME_CANVAS.width / width;
-    const sy = FRAME_CANVAS.height / height;
+    const sx = canvas.width / width;
+    const sy = canvas.height / height;
     found.push({
       x: Math.round(minX * step * sx),
       y: Math.round(minY * step * sy),
@@ -65,22 +69,23 @@ export function sortSlots(slots: Slot[]): Slot[] {
   return [...slots].sort((a, b) => (Math.abs(a.y - b.y) < Math.min(a.h, b.h) / 2 ? a.x - b.x : a.y - b.y));
 }
 
-/** "1x4", "2x2"…: columns = slots sharing the first row, rows = the rest. */
+/** "1x4", "2x2"…: columns = slots sharing the first row, rows = the rest.
+ * A mixed page (one big photo, two small) is 1 × N: cols × rows must equal the slots. */
 export function guessLayout(slots: Slot[]): string {
   if (slots.length === 0) return "1x1";
   const sorted = sortSlots(slots);
   const first = sorted[0];
   const cols = sorted.filter((s) => Math.abs(s.y - first.y) < Math.min(s.h, first.h) / 2).length;
-  return `${cols}x${Math.ceil(slots.length / cols)}`;
+  return slots.length % cols ? `1x${slots.length}` : `${cols}x${slots.length / cols}`;
 }
 
-/** Keeps a slot on the strip, at least 40 px each way, in whole pixels. */
-export function clampSlot(s: Slot): Slot {
-  const w = Math.round(Math.min(Math.max(40, s.w), FRAME_CANVAS.width));
-  const h = Math.round(Math.min(Math.max(40, s.h), FRAME_CANVAS.height));
+/** Keeps a slot on the canvas, at least 40 px each way, in whole pixels. */
+export function clampSlot(s: Slot, canvas: FrameCanvas = FRAME_CANVAS): Slot {
+  const w = Math.round(Math.min(Math.max(40, s.w), canvas.width));
+  const h = Math.round(Math.min(Math.max(40, s.h), canvas.height));
   return {
-    x: Math.round(Math.min(Math.max(0, s.x), FRAME_CANVAS.width - w)),
-    y: Math.round(Math.min(Math.max(0, s.y), FRAME_CANVAS.height - h)),
+    x: Math.round(Math.min(Math.max(0, s.x), canvas.width - w)),
+    y: Math.round(Math.min(Math.max(0, s.y), canvas.height - h)),
     w,
     h,
   };

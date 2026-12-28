@@ -16,6 +16,7 @@ import { filterOption, posePrompt } from "@/lib/booth/options";
 import { canRetake, retakesLeft } from "@/lib/booth/session";
 import { playShutter } from "@/lib/booth/shutter";
 import { retakePose, setPartnerClip, setPartnerShot, setShot, setShotClip, useBooth } from "@/lib/booth/store";
+import { isWide } from "@/lib/frames/design";
 import { createClipRecorder } from "@/lib/camera/clip";
 import { cameraStream, grabFrame, useCamera } from "@/lib/camera/useCamera";
 import type { RoomEvent } from "@/lib/together/channel";
@@ -410,7 +411,7 @@ export function TogetherCapture() {
               pair={names}
               pairShots={pairShots}
               onSlotClick={busy ? undefined : setViewing}
-              className={!look.premium && settings.layout === "2x2" ? "w-[150px] lg:w-full" : "w-[110px] lg:w-[140px]"}
+              className={isWide(look.design) ? "w-[150px] lg:w-full" : "w-[110px] lg:w-[140px]"}
             />
           )}
           {filled > 0 && !busy && <p className="text-center text-xs text-muted">{host ? "Tap a photo to see it up close or retake it." : "Tap a photo to see it up close."}</p>}

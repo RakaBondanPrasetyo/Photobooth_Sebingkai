@@ -13,7 +13,7 @@ import { checkSession, saveSession } from "@/lib/booth/remote";
 import { clampCaption, isTogether, validateEmail } from "@/lib/booth/session";
 import { pairNames, TogetherFields, validateHostName } from "@/components/together/TogetherFields";
 import { clearShots, getBooth, updateSettings, useBooth } from "@/lib/booth/store";
-import { premiumDesign } from "@/lib/frames/design";
+import { isWide, premiumDesign } from "@/lib/frames/design";
 import { FooterBar, GroupLabel, StageTop, StepHeader, StepSlide, usePreviewJump } from "./BoothChrome";
 import { useToday } from "./Controls";
 import { QrisModal } from "./QrisModal";
@@ -118,7 +118,7 @@ export function PremiumCustomizeView() {
           className="flex flex-col items-center justify-between gap-4 rounded-md bg-ink p-4 shadow-[5px_5px_0_var(--color-ink)] md:p-5 scroll-mt-6 lg:h-[805px] lg:self-start"
         >
           <div className="w-full">
-            <StageTop left="LIVE PREVIEW" right={pair ? `${look.poses} POSES · ${pair.host} + ${pair.guest}`.toUpperCase() : `${look.poses} POSES · 2×6 IN`} />
+            <StageTop left="LIVE PREVIEW" right={pair ? `${look.poses} POSES · ${pair.host} + ${pair.guest}`.toUpperCase() : `${look.poses} POSES · ${look.design?.inches.w ?? 2}×${look.design?.inches.h ?? 6} IN`} />
           </div>
           <div className="grid flex-1 place-items-center py-2">
             <AnimatePresence mode="popLayout" initial={false}>
@@ -130,7 +130,7 @@ export function PremiumCustomizeView() {
                   exit={{ opacity: 0, scale: 0.97 }}
                   transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
                 >
-                  <StripPreview design={look.design} caption={settings.caption} date={date} filterCss={css} pair={pair} className="w-[min(176px,44vw)]" />
+                  <StripPreview design={look.design} caption={settings.caption} date={date} filterCss={css} pair={pair} className={isWide(look.design) ? "w-[min(300px,68vw)]" : "w-[min(176px,44vw)]"} />
                 </motion.div>
               ) : (
                 <div key="loading" className="aspect-[1/3] w-[min(176px,44vw)] animate-pulse rounded-xs bg-on-dark/10" aria-hidden />
@@ -291,6 +291,7 @@ export function PremiumCustomizeView() {
 
 /** Frame Card (Figma 27:1273): mini strip, category, name, badge, ✓ when picked. Also used for free frames. */
 export function FrameCard({ frame, selected, onPick, date }: { frame: Frame; selected: boolean; onPick: () => void; date: string }) {
+  const design = premiumDesign(frame);
   const tag = frame.tag === "best-seller" ? "BEST SELLER" : frame.tag === "new" ? "NEW" : null;
   return (
     <button
@@ -304,7 +305,7 @@ export function FrameCard({ frame, selected, onPick, date }: { frame: Frame; sel
           : "border-[1.5px] border-(--color-dashed) hover:-translate-y-0.5 hover:shadow-[3px_3px_0_var(--color-ink)]"
       }`}
     >
-      <StripPreview design={premiumDesign(frame)} caption="" date={date} filterCss="none" className="w-[50px] shrink-0 shadow-none" />
+      <StripPreview design={design} caption="" date={date} filterCss="none" className={`${isWide(design) ? "w-[80px]" : "w-[50px]"} shrink-0 shadow-none`} />
       <span className="flex min-w-0 flex-1 flex-col items-start gap-[3px]">
         <span className="font-mono text-[9px] font-bold tracking-[0.13em] text-muted">{frame.category.toUpperCase()}</span>
         <span className="font-display text-[17px] leading-5 italic">{frame.name}</span>

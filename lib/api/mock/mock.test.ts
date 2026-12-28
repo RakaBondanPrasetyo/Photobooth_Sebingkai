@@ -285,7 +285,7 @@ describe("mock API · admin", () => {
 
   it("validates frames like frame.json and keeps ids unique", async () => {
     expect(await code(t.api.adminCreateFrame({ ...newFrame, layout: "2x2", slots: newFrame.slots.slice(0, 3) }))).toBe("VALIDATION_ERROR");
-    expect(await code(t.api.adminCreateFrame({ ...newFrame, slots: [{ x: 500, y: 0, w: 200, h: 100 }], layout: "1x1" }))).toBe("VALIDATION_ERROR");
+    expect(await code(t.api.adminCreateFrame({ ...newFrame, slots: [{ x: 1100, y: 0, w: 200, h: 100 }], layout: "1x1" }))).toBe("VALIDATION_ERROR");
     expect(await code(t.api.adminCreateFrame({ ...newFrame, id: "retro-film" }))).toBe("FRAME_EXISTS");
     expect(await code(t.api.adminUploadOverlay("retro-film", new Blob(["x"], { type: "image/jpeg" })))).toBe("VALIDATION_ERROR");
   });

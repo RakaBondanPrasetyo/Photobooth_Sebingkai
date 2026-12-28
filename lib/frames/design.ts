@@ -2,6 +2,7 @@ import type { Frame } from "@/lib/api/types";
 import { frameColorOption, type FrameColor, type LayoutId } from "@/lib/booth/options";
 import { type Rect, stripGeometry } from "@/lib/compose/layout";
 import { type CatalogFrame, frameBySlug, type FrameMotif } from "./catalog";
+import { FRAME_CANVAS, frameCanvas } from "./schema";
 
 /**
  * Everything needed to draw a strip, in base pixels (600 px = 2 in at 300 dpi).
@@ -34,6 +35,15 @@ export interface StripDesign {
   overlay?: string;
   /** The frame prints no caption and no date (its art owns that space). */
   textless?: boolean;
+}
+
+/** A 4×6 in print (2×2 grid, newspaper frame): shown wider on screen than a 2×6 strip. */
+export const isWide = (d: Pick<StripDesign, "width">) => d.width > FRAME_CANVAS.width;
+
+/** Page size of a frame, from its slots. */
+function framePage(frame: Pick<Frame, "slots">) {
+  const { width, height } = frameCanvas(frame.slots);
+  return { width, height, inches: { w: width / 300, h: height / 300 } };
 }
 
 export function freeDesign(layout: LayoutId, frameColor: FrameColor): StripDesign {
@@ -73,9 +83,7 @@ export function premiumDesign(frame: Frame): StripDesign {
 
   const base = {
     key: `premium-${frame.id}`,
-    width: 600,
-    height: 1800,
-    inches: { w: 2, h: 6 },
+    ...framePage(frame),
     slots: frame.slots,
     fill,
     edge: look?.color === "cream" ? "var(--color-line)" : undefined,
@@ -109,18 +117,19 @@ export function overlayDesign(frame: Frame): StripDesign {
   const lastSlot = frame.slots.reduce((m, s) => Math.max(m, s.y + s.h), 0);
   const color = frame.caption?.color ?? OVERLAY_TEXT;
   const captionY = frame.caption?.y ?? lastSlot + 160;
+  const page = framePage(frame);
+  // Same text sizes as the other 4×6 print (the 2×2 grid, lib/compose/layout).
+  const text = isWide(page) ? { caption: 64, date: 30, gap: 70 } : { caption: 46, date: 24, gap: 55 };
   return {
     key: `overlay-${frame.id}-${frame.thumbnailUrl}`,
-    width: 600,
-    height: 1800,
-    inches: { w: 2, h: 6 },
+    ...page,
     slots: frame.slots,
     fill: "var(--color-cream)",
     label: `${frame.name} frame`,
     overlay: frame.thumbnailUrl,
     textless: frame.caption === null ? true : undefined,
-    caption: { y: captionY, size: 46, color },
-    date: { y: captionY + 55, size: 24, color, opacity: 0.85, style: "stamp" },
+    caption: { y: captionY, size: text.caption, color },
+    date: { y: captionY + text.gap, size: text.date, color, opacity: 0.85, style: "stamp" },
   };
 }
 

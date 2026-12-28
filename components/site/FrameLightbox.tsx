@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { PREMIUM_NOTE, type CatalogFrame } from "@/lib/frames/catalog";
+import { frameCanvas, WIDE_CANVAS } from "@/lib/frames/schema";
 import { ZoomedFrameStrip } from "./FrameStrip";
 
 const ZOOMS = [2, 4, 6, 8] as const;
@@ -148,7 +149,7 @@ export function FrameLightbox({ frame, index, total, prev, next }: Props) {
           </div>
           <dl className="overflow-hidden rounded-md border-[1.5px] border-line">
             {[
-              ["LAYOUT", `${frame.poses ?? 4} poses · 2×6 in strip`],
+              ["LAYOUT", `${frame.poses ?? 4} poses · ${frameCanvas(frame.art?.slots ?? []) === WIDE_CANVAS ? "4×6 in print" : "2×6 in strip"}`],
               ["DETAILS", frame.details],
               ["AVAILABLE ON", premium ? PREMIUM_NOTE : "Every booth · Free"],
             ].map(([term, value], i) => (

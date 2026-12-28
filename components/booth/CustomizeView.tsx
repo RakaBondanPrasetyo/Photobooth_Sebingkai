@@ -14,7 +14,7 @@ import { ColorSwatches, Segmented, useToday } from "./Controls";
 import { FrameCard } from "./PremiumCustomizeView";
 import { StripPreview, useFilterCss } from "./StripPreview";
 import { useBoothLook } from "./useStripDesign";
-import { freeDesign } from "@/lib/frames/design";
+import { freeDesign, isWide } from "@/lib/frames/design";
 import { pairNames, TogetherFields, validateHostName } from "@/components/together/TogetherFields";
 
 /**
@@ -127,7 +127,7 @@ export function CustomizeView() {
                   date={date}
                   filterCss={css}
                   pair={pair}
-                  className={!frame && settings.layout === "2x2" ? "w-[min(254px,62vw)]" : "w-[min(168px,42vw)]"}
+                  className={isWide(design) ? "w-[min(254px,62vw)]" : "w-[min(168px,42vw)]"}
                 />
               </motion.div>
             </AnimatePresence>

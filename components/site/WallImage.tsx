@@ -1,4 +1,5 @@
 import Image from "next/image";
+import type { ReactEventHandler } from "react";
 import type { WallItem } from "@/lib/api/types";
 import { isSampleItem } from "@/lib/wall/source";
 
@@ -7,7 +8,17 @@ import { isSampleItem } from "@/lib/wall/source";
  * shown whole (contain), as the owner decided (10 Dec 2026). Real strips come from
  * storage (signed URLs, or blob: URLs in the mock), so they skip the image optimizer.
  */
-export function WallImage({ item, sizes, className = "" }: { item: WallItem; sizes: string; className?: string }) {
+export function WallImage({
+  item,
+  sizes,
+  className = "",
+  onLoad,
+}: {
+  item: WallItem;
+  sizes: string;
+  className?: string;
+  onLoad?: ReactEventHandler<HTMLImageElement>;
+}) {
   const sample = isSampleItem(item);
   return (
     <Image
@@ -15,6 +26,7 @@ export function WallImage({ item, sizes, className = "" }: { item: WallItem; siz
       alt=""
       fill
       sizes={sizes}
+      onLoad={onLoad}
       unoptimized={!item.imageUrl.startsWith("/")}
       className={`${sample ? "object-cover" : "object-contain"} ${className}`}
     />

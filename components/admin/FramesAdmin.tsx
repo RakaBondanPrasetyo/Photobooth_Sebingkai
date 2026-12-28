@@ -8,7 +8,7 @@ import { frameBody } from "@/lib/admin/frames";
 import { api, errorMessage } from "@/lib/api";
 import type { AdminFrame } from "@/lib/api/types";
 import { frameBySlug } from "@/lib/frames/catalog";
-import { premiumDesign } from "@/lib/frames/design";
+import { isWide, premiumDesign } from "@/lib/frames/design";
 import { AdminHeader, useAdmin } from "./AdminShell";
 import { FrameEditor } from "./FrameEditor";
 import { btnPrimary, btnQuiet, label, panel, when } from "./ui";
@@ -96,10 +96,11 @@ export function FramesAdmin() {
       ) : (
         <ul className="flex flex-col gap-3">
           {frames.map((f) => {
+            const design = premiumDesign(f);
             const drawn = !f.thumbnailUrl && !!frameBySlug(f.id);
             return (
               <li key={f.id} className={`${panel} flex flex-wrap items-center gap-4 p-3 md:flex-nowrap md:gap-5`}>
-                <StripPreview design={premiumDesign(f)} caption="" date="11 · 12 · 2026" filterCss="none" className="shrink-0 shadow-none" style={{ width: 44 }} />
+                <StripPreview design={design} caption="" date="11 · 12 · 2026" filterCss="none" className="shrink-0 shadow-none" style={{ width: isWide(design) ? 88 : 44 }} />
                 <div className="flex min-w-[180px] flex-1 flex-col gap-1">
                   <p className="flex flex-wrap items-center gap-2">
                     <span className="font-display text-xl leading-tight">{f.name}</span>
@@ -108,7 +109,7 @@ export function FramesAdmin() {
                     </span>
                   </p>
                   <p className="font-mono text-[11px] text-muted">
-                    {f.id} · {f.tier === "free" ? "FREE" : "premium"} · {f.category} · {f.slots.length} poses · {f.layout.replace("x", "×")}
+                    {f.id} · {f.tier === "free" ? "FREE" : "premium"} · {f.category} · {f.slots.length} poses · {f.layout.replace("x", "×")} · {design.inches.w}×{design.inches.h} in
                   </p>
                   <p className="text-xs text-muted">
                     {f.thumbnailUrl ? "Art uploaded" : drawn ? "Launch frame, drawn by code (no art yet)" : "No art yet"} · updated {when(f.updatedAt)}

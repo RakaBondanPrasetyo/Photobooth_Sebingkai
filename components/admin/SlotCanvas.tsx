@@ -2,11 +2,11 @@
 
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
 import { clampSlot, type Slot } from "@/lib/admin/slots";
-import { FRAME_CANVAS } from "@/lib/frames/schema";
+import { FRAME_CANVAS, type FrameCanvas } from "@/lib/frames/schema";
 import { focusRing } from "./ui";
 
 /**
- * Slot editor over the frame art, in base px (600 × 1800) shown at `width`.
+ * Slot editor over the frame art, in base px of its `canvas`, shown at `width`.
  * Drag a slot to move it, its corner to resize; arrow keys move the focused slot
  * by 1 px (Shift: 10 px). The dashed line is the caption's baseline, also draggable.
  */
@@ -19,6 +19,7 @@ export function SlotCanvas({
   captionY,
   onCaptionY,
   width = 240,
+  canvas = FRAME_CANVAS,
 }: {
   art: string | null;
   slots: Slot[];
@@ -28,11 +29,12 @@ export function SlotCanvas({
   captionY: number | null;
   onCaptionY: (y: number) => void;
   width?: number;
+  canvas?: FrameCanvas;
 }) {
-  const scale = width / FRAME_CANVAS.width;
+  const scale = width / canvas.width;
   const drag = useRef<{ kind: "move" | "resize" | "caption"; i: number; x: number; y: number; start: Slot | number } | null>(null);
 
-  const update = (i: number, s: Slot) => onChange(slots.map((o, j) => (j === i ? clampSlot(s) : o)));
+  const update = (i: number, s: Slot) => onChange(slots.map((o, j) => (j === i ? clampSlot(s, canvas) : o)));
 
   function begin(e: PointerEvent, kind: "move" | "resize" | "caption", i = -1) {
     e.preventDefault();
@@ -48,7 +50,7 @@ export function SlotCanvas({
     const dx = (e.clientX - d.x) / scale;
     const dy = (e.clientY - d.y) / scale;
     if (d.kind === "caption") {
-      onCaptionY(Math.round(Math.min(FRAME_CANVAS.height - 10, Math.max(10, (d.start as number) + dy))));
+      onCaptionY(Math.round(Math.min(canvas.height - 10, Math.max(10, (d.start as number) + dy))));
       return;
     }
     const s = d.start as Slot;
@@ -73,7 +75,7 @@ export function SlotCanvas({
   return (
     <div
       className="relative touch-none overflow-hidden rounded-xs border border-line bg-paper-deep select-none"
-      style={{ width, height: px(FRAME_CANVAS.height) }}
+      style={{ width, height: px(canvas.height) }}
       onPointerMove={move}
       onPointerUp={end}
       onPointerCancel={end}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MOCK_FRAMES } from "@/lib/api/mock/frames";
 import { frameSchema } from "./schema";
-import { dateText, fitCaptionSize, freeDesign, premiumDesign, sprocketYs } from "./design";
+import { dateText, fitCaptionSize, freeDesign, isWide, premiumDesign, sprocketYs } from "./design";
 
 const retro = MOCK_FRAMES.find((f) => f.id === "retro-film")!;
 
@@ -93,6 +93,13 @@ describe("overlayDesign", () => {
     expect(d.caption).toMatchObject({ y: 1660, color: "#b5372d" });
     expect(d.date.y).toBe(1715);
     expect(d.textless).toBeUndefined();
+  });
+
+  it("a wide frame prints 4×6 in; the others stay 2×6", () => {
+    const wide = premiumDesign({ ...frame, layout: "2x1", slots: [{ x: 60, y: 300, w: 530, h: 900 }, { x: 610, y: 300, w: 530, h: 900 }] });
+    expect([wide.width, wide.height, wide.inches, isWide(wide)]).toEqual([1200, 1800, { w: 4, h: 6 }, true]);
+    const strip = premiumDesign(frame);
+    expect([strip.width, strip.height, strip.inches, isWide(strip)]).toEqual([600, 1800, { w: 2, h: 6 }, false]);
   });
 
   it("no caption in frame.json = no caption and no date", () => {

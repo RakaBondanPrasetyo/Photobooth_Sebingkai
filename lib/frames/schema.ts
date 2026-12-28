@@ -9,6 +9,18 @@ import { z } from "zod";
  */
 export const FRAME_CANVAS = { width: 600, height: 1800 } as const;
 
+/** Wide frames (the newspapers, owner 28 Dec 2026): a 4×6 in print, 1200 × 1800 px (2×: 2400 × 3600). */
+export const WIDE_CANVAS = { width: 1200, height: 1800 } as const;
+
+export type FrameCanvas = typeof FRAME_CANVAS | typeof WIDE_CANVAS;
+
+/**
+ * The canvas a frame is drawn on. Read from its slots, so frame.json and the API
+ * need no extra field: a slot past the strip's 600 px means the frame is wide.
+ */
+export const frameCanvas = (slots: { x: number; w: number }[]): FrameCanvas =>
+  slots.some((s) => s.x + s.w > FRAME_CANVAS.width) ? WIDE_CANVAS : FRAME_CANVAS;
+
 const slotSchema = z.object({
   x: z.number().int().nonnegative(),
   y: z.number().int().nonnegative(),
@@ -37,12 +49,13 @@ export const frameSchema = z
     published: z.boolean(),
   })
   .superRefine((frame, ctx) => {
+    const canvas = frameCanvas(frame.slots);
     frame.slots.forEach((slot, i) => {
-      if (slot.x + slot.w > FRAME_CANVAS.width || slot.y + slot.h > FRAME_CANVAS.height) {
+      if (slot.x + slot.w > canvas.width || slot.y + slot.h > canvas.height) {
         ctx.addIssue({
           code: "custom",
           path: ["slots", i],
-          message: `slot ${i + 1} falls outside the ${FRAME_CANVAS.width}×${FRAME_CANVAS.height} canvas`,
+          message: `slot ${i + 1} falls outside the ${canvas.width}×${canvas.height} canvas`,
         });
       }
     });

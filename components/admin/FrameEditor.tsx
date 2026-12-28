@@ -4,10 +4,10 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { StripPreview } from "@/components/booth/StripPreview";
 import { api, errorMessage } from "@/lib/api";
 import type { AdminFrame, AdminFrameBody, Frame } from "@/lib/api/types";
-import { detectSlots, guessLayout, type Slot, slugify } from "@/lib/admin/slots";
+import { artCanvas, detectSlots, guessLayout, type Slot, slugify } from "@/lib/admin/slots";
 import { frameBySlug } from "@/lib/frames/catalog";
 import { premiumDesign } from "@/lib/frames/design";
-import { FRAME_CANVAS } from "@/lib/frames/schema";
+import { type FrameCanvas, frameCanvas, WIDE_CANVAS } from "@/lib/frames/schema";
 import { Switch } from "@/components/booth/Controls";
 import { useAdmin } from "./AdminShell";
 import { SlotCanvas } from "./SlotCanvas";
@@ -17,6 +17,8 @@ const LAYOUTS = ["1x3", "1x4", "1x5", "1x6", "2x2", "2x3"];
 const ART_SIZES = [
   [600, 1800],
   [1200, 3600],
+  [1200, 1800],
+  [2400, 3600],
 ] as const;
 const CAPTION_FONT = "Fraunces Italic";
 
@@ -80,7 +82,7 @@ const toBody = (d: Draft): AdminFrameBody => ({
 });
 
 /** Reads the art: checks its size, and finds the photo windows from its transparency. */
-async function readArt(file: File): Promise<{ url: string; slots: Slot[] }> {
+async function readArt(file: File): Promise<{ url: string; slots: Slot[]; canvas: FrameCanvas }> {
   if (file.type !== "image/png") throw new Error("Frame art must be a PNG (with transparent photo windows).");
   const url = URL.createObjectURL(file);
   const img = new Image();
@@ -91,7 +93,7 @@ async function readArt(file: File): Promise<{ url: string; slots: Slot[] }> {
   const { naturalWidth: w, naturalHeight: h } = img;
   if (!ART_SIZES.some(([aw, ah]) => aw === w && ah === h)) {
     URL.revokeObjectURL(url);
-    throw new Error(`The art is ${w}×${h} px. It must be 600×1800 (standard) or 1200×3600 (HD).`);
+    throw new Error(`The art is ${w}×${h} px. It must be 600×1800 or 1200×3600 (2×6 strip), or 1200×1800 or 2400×3600 (wide 4×6).`);
   }
   const c = document.createElement("canvas");
   c.width = w;
@@ -101,12 +103,13 @@ async function readArt(file: File): Promise<{ url: string; slots: Slot[] }> {
   const rgba = ctx.getImageData(0, 0, w, h).data;
   const alpha = new Uint8Array(w * h);
   for (let i = 0; i < alpha.length; i++) alpha[i] = rgba[i * 4 + 3];
-  return { url, slots: detectSlots(alpha, w, h, w / 150) };
+  return { url, slots: detectSlots(alpha, w, h, h / 450), canvas: artCanvas(w, h) };
 }
 
 /**
  * Add or edit a frame (PRD F21; derived screen approved 11 Dec 2026). Follows the
- * frame.json format of the Figma dev note: art + slots in the 600 × 1800 strip,
+ * frame.json format of the Figma dev note: art + slots in the 600 × 1800 strip
+ * (or the wide 1200 × 1800 page, picked by the art's size),
  * layout, caption, category, tag. Published frames appear in Customize Premium and
  * the Frame Library without a deploy.
  */
@@ -128,6 +131,8 @@ export function FrameEditor({
   const [idTouched, setIdTouched] = useState(editing);
   const [art, setArt] = useState<{ url: string; file?: File } | null>(frame?.thumbnailUrl ? { url: frame.thumbnailUrl } : null);
   const [detected, setDetected] = useState<Slot[] | null>(null);
+  const [canvas, setCanvas] = useState<FrameCanvas>(() => frameCanvas(frame?.slots ?? []));
+  const wide = canvas === WIDE_CANVAS;
   const [selected, setSelected] = useState(0);
   const [view, setView] = useState<"slots" | "preview">("slots");
   const [busy, setBusy] = useState(false);
@@ -159,6 +164,9 @@ export function FrameEditor({
     !editing && takenIds.includes(d.id) && `The id "${d.id}" is taken.`,
     d.slots.length === 0 && "Add at least one photo slot.",
     d.slots.length > 0 && cols * rows !== d.slots.length && `Layout ${d.layout} needs ${cols * rows} slots; there are ${d.slots.length}.`,
+    // The booth reads the page size from the slots, so they have to agree with the art.
+    d.slots.length > 0 && !wide && frameCanvas(d.slots) !== canvas && "A slot runs past the right edge of the 600 px strip.",
+    d.slots.length > 0 && wide && frameCanvas(d.slots) !== canvas && "Wide art needs at least one slot on its right half.",
     d.published && !art && !builtIn && "Upload the frame art before publishing.",
   ].filter((p): p is string => !!p);
 
@@ -169,8 +177,9 @@ export function FrameEditor({
       const read = await readArt(file);
       setArt({ url: read.url, file });
       setDetected(read.slots);
-      // A frame without slots yet takes the windows found in the art.
-      if (d.slots.length === 0 && read.slots.length) setD((x) => ({ ...x, slots: read.slots, layout: guessLayout(read.slots) }));
+      setCanvas(read.canvas);
+      // A frame without slots yet, or with art of another shape, takes the windows found in the art.
+      if ((d.slots.length === 0 || read.canvas !== canvas) && read.slots.length) setD((x) => ({ ...x, slots: read.slots, layout: guessLayout(read.slots) }));
     } catch (e) {
       setError(e instanceof Error ? e.message : "This PNG can't be used.");
     }
@@ -246,9 +255,11 @@ export function FrameEditor({
               onChange={(slots) => set("slots", slots)}
               captionY={d.captionOn ? d.captionY : null}
               onCaptionY={(y) => set("captionY", y)}
+              canvas={canvas}
+              width={wide ? 320 : 240}
             />
           ) : (
-            <StripPreview design={design} caption="dua kota, satu frame" date="11 · 12 · 2026" filterCss="none" style={{ width: 240 }} />
+            <StripPreview design={design} caption="dua kota, satu frame" date="11 · 12 · 2026" filterCss="none" style={{ width: wide ? 320 : 240 }} />
           )}
           <p className="max-w-[240px] text-center font-mono text-[10px] leading-4 text-muted">
             {view === "slots" ? "DRAG A SLOT TO MOVE · CORNER TO RESIZE · ARROWS NUDGE" : "AS PRINTED, WITH STAND-IN PHOTOS"}
@@ -321,7 +332,7 @@ export function FrameEditor({
 
           <section className={`${panel} flex flex-col gap-3 p-5`} aria-label="Frame art">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className={label}>FRAME ART · PNG 600×1800 OR 1200×3600, TRANSPARENT WHERE THE PHOTOS GO</p>
+              <p className={label}>FRAME ART · PNG, TRANSPARENT WHERE THE PHOTOS GO · 2×6 STRIP: 600×1800 OR 1200×3600 · WIDE 4×6: 1200×1800 OR 2400×3600</p>
               <div className="flex gap-2">
                 <button type="button" onClick={() => fileRef.current?.click()} className={btnSecondary}>
                   {art ? "Replace art" : "Upload art"}
@@ -366,8 +377,8 @@ export function FrameEditor({
                 disabled={d.slots.length >= 6}
                 onClick={() => {
                   const last = d.slots.at(-1);
-                  const y = last ? Math.min(last.y + last.h + 20, FRAME_CANVAS.height - 360) : 40;
-                  set("slots", [...d.slots, { x: 40, y, w: 520, h: 340 }]);
+                  const y = last ? Math.min(last.y + last.h + 20, canvas.height - 360) : 40;
+                  set("slots", [...d.slots, { x: 40, y, w: canvas.width - 80, h: 340 }]);
                   setSelected(d.slots.length);
                 }}
                 className={btnSecondary}
@@ -418,7 +429,7 @@ export function FrameEditor({
             )}
             {slot && (
               <p className="font-mono text-[10px] text-muted">
-                SLOT {selected + 1} ENDS AT {slot.x + slot.w} × {slot.y + slot.h} OF {FRAME_CANVAS.width} × {FRAME_CANVAS.height}
+                SLOT {selected + 1} ENDS AT {slot.x + slot.w} × {slot.y + slot.h} OF {canvas.width} × {canvas.height}
               </p>
             )}
           </section>
@@ -454,11 +465,11 @@ export function FrameEditor({
                     className={`${field} w-[110px] font-mono`}
                     value={d.captionY}
                     min={10}
-                    max={FRAME_CANVAS.height - 10}
+                    max={canvas.height - 10}
                     onChange={(e) => set("captionY", Math.round(Number(e.target.value) || 0))}
                   />
                 </label>
-                <p className="self-end pb-2 text-xs text-muted">Font: {CAPTION_FONT}. The date prints 55 px below.</p>
+                <p className="self-end pb-2 text-xs text-muted">Font: {CAPTION_FONT}. The date prints {wide ? 70 : 55} px below.</p>
               </div>
             )}
           </section>

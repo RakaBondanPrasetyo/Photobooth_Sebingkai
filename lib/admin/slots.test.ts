@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { WIDE_CANVAS } from "@/lib/frames/schema";
 import { clampSlot, detectSlots, guessLayout, slugify } from "./slots";
 
 /** Opaque art 150 × 450 (quarter scale) with transparent holes. */
@@ -40,6 +41,23 @@ describe("detectSlots", () => {
     const slots = detectSlots(a, w, h, 1);
     expect(slots.map((s) => [s.x, s.y])).toEqual([[40, 40], [280, 40], [40, 320], [280, 320]]);
     expect(guessLayout(slots)).toBe("2x2");
+  });
+});
+
+describe("wide 4×6 art", () => {
+  it("finds the windows in the 1200 × 1800 canvas", () => {
+    const [w, h] = [300, 450];
+    const a = new Uint8Array(w * h).fill(255);
+    for (let y = 100; y < 250; y++) for (let x = 150; x < 290; x++) a[y * w + x] = 0;
+    expect(detectSlots(a, w, h, 1)).toEqual([{ x: 600, y: 400, w: 560, h: 600 }]);
+  });
+
+  it("keeps slots on the wide canvas", () => {
+    expect(clampSlot({ x: 900, y: 0, w: 500, h: 400 }, WIDE_CANVAS)).toEqual({ x: 700, y: 0, w: 500, h: 400 });
+  });
+
+  it("a mixed page is 1 × N, so the layout always matches the slots", () => {
+    expect(guessLayout([{ x: 0, y: 0, w: 500, h: 500 }, { x: 600, y: 0, w: 500, h: 500 }, { x: 0, y: 600, w: 1100, h: 500 }])).toBe("1x3");
   });
 });
 

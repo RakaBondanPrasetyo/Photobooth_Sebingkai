@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { AdminFrame, Frame } from "@/lib/api/types";
-import { FRAME_CANVAS } from "@/lib/frames/schema";
+import { frameCanvas } from "@/lib/frames/schema";
 import { getDb, type Database, type FrameRow } from "../db";
 import {
   countSessionsUsingFrame,
@@ -102,10 +102,11 @@ function validateSlotsAndLayout(
   layout: string,
   slots: { x: number; y: number; w: number; h: number }[],
 ): string | null {
+  const canvas = frameCanvas(slots); // 600×1800 strip, or 1200×1800 for a wide 4×6 frame (Q32)
   for (let i = 0; i < slots.length; i++) {
     const slot = slots[i];
-    if (slot.x + slot.w > FRAME_CANVAS.width || slot.y + slot.h > FRAME_CANVAS.height) {
-      return `slot ${i + 1} falls outside the ${FRAME_CANVAS.width}×${FRAME_CANVAS.height} canvas`;
+    if (slot.x + slot.w > canvas.width || slot.y + slot.h > canvas.height) {
+      return `slot ${i + 1} falls outside the ${canvas.width}×${canvas.height} canvas`;
     }
   }
   const [cols, rows] = layout.split("x").map(Number);

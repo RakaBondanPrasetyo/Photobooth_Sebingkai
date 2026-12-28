@@ -18,6 +18,7 @@ import { useRoom } from "@/components/together/useRoom";
 import { WallConsent } from "@/components/together/WallConsent";
 import { endSession, retakePose, useBooth } from "@/lib/booth/store";
 import { composeGif, composePdf, composeStrip, downloadBlob, type StripInput, toBlob } from "@/lib/compose/draw";
+import { isWide } from "@/lib/frames/design";
 import { FooterBar, StageTop, StepHeader, StepSlide } from "./BoothChrome";
 import { useToday } from "./Controls";
 import { DownloadIcon } from "./icons";
@@ -84,7 +85,7 @@ export function KeepView() {
   // Frames with overlay art print with the full-resolution art (null while it loads).
   const g = useFullArt(look.design, look.frame);
   const complete = isComplete(shots, poses) && (!together || isComplete(partners, poses));
-  // Premium is printed in HD: 1200×3600 (K6).
+  // Premium is printed in HD: 1200×3600, or 2400×3600 for a wide frame (K6).
   const scale = look.premium ? 2 : 1;
   const filter = filterOption(settings.filter);
   const { css, defs } = useFilterCss(settings.filter, settings.filterIntensity, settings.glow);
@@ -246,7 +247,7 @@ export function KeepView() {
           />
           {complete ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-8 sm:flex-row sm:gap-12">
-              <div className={`${!look.premium && settings.layout === "2x2" ? "w-[min(260px,62vw)]" : "w-[min(150px,40vw)]"} -rotate-3`}>
+              <div className={`${g && isWide(g) ? "w-[min(260px,62vw)]" : "w-[min(150px,40vw)]"} -rotate-3`}>
                 {strip ? (
                   // eslint-disable-next-line @next/next/no-img-element -- local data URL from canvas
                   <img
@@ -260,7 +261,7 @@ export function KeepView() {
               </div>
               {/* Live strip GIF: same frame as the strip, every photo moves (owner request, 7 Dec 2026). */}
               <figure className="flex flex-col items-center gap-3">
-                <div className={`${!look.premium && settings.layout === "2x2" ? "w-[min(260px,62vw)]" : "w-[min(150px,40vw)]"} relative rotate-3`}>
+                <div className={`${g && isWide(g) ? "w-[min(260px,62vw)]" : "w-[min(150px,40vw)]"} relative rotate-3`}>
                   {gif ? (
                     // eslint-disable-next-line @next/next/no-img-element -- local blob URL
                     <img src={gif.url} alt={`Your ${poses} poses as a live strip`} className="w-full shadow-[0_14px_30px_rgb(0_0_0/0.5)]" />

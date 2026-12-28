@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { frameSchema, poseCount } from "./schema";
+import { FRAME_CANVAS, frameCanvas, frameSchema, poseCount, WIDE_CANVAS } from "./schema";
 
 // Copied verbatim from the Figma dev note: frames/retro-film/frame.json
 const retroFilm = {
@@ -35,6 +35,14 @@ describe("frameSchema", () => {
   it("rejects a slot outside the 600×1800 canvas", () => {
     const slots = [...retroFilm.slots.slice(0, 3), { x: 48, y: 1600, w: 504, h: 336 }];
     expect(frameSchema.safeParse({ ...retroFilm, slots }).success).toBe(false);
+  });
+
+  it("reads the page size from the slots: past 600 px = a wide 4×6 frame", () => {
+    const wide = [{ x: 60, y: 300, w: 700, h: 600 }, { x: 780, y: 300, w: 360, h: 600 }];
+    expect(frameCanvas(retroFilm.slots)).toBe(FRAME_CANVAS);
+    expect(frameCanvas(wide)).toBe(WIDE_CANVAS);
+    expect(frameSchema.safeParse({ ...retroFilm, layout: "2x1", slots: wide }).success).toBe(true);
+    expect(frameSchema.safeParse({ ...retroFilm, layout: "2x1", slots: [wide[0], { ...wide[1], w: 460 }] }).success).toBe(false);
   });
 
   it("rejects a layout that does not match the slot count", () => {

@@ -12,7 +12,7 @@ export type FrameColor = "curtain-red" | "ink" | "cream" | "sage" | "mustard" | 
 /** Free: "1x4" | "2x2" | "1x3". Premium: whatever the frame defines. */
 export type Layout = string;
 
-/** `GET /frames` (§1). Slots are in the 600×1800 base canvas; poses = slots (K11). */
+/** `GET /frames` (§1). Slots are in the 600×1800 base canvas (1200×1800 for a wide 4×6 frame, see lib/frames/schema frameCanvas); poses = slots (K11). */
 export interface Frame {
   id: string;
   name: string;

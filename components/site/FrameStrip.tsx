@@ -1,6 +1,6 @@
 import { StripPreview } from "@/components/booth/StripPreview";
 import type { CatalogFrame, FrameMotif } from "@/lib/frames/catalog";
-import { premiumDesign } from "@/lib/frames/design";
+import { isWide, premiumDesign } from "@/lib/frames/design";
 
 /** Tiny line icons (lucide-style) used as the motif at the bottom of each strip. */
 export function MotifIcon({ motif, className = "" }: { motif: FrameMotif; className?: string }) {
@@ -36,7 +36,7 @@ const onColor = (frame: CatalogFrame) => (frame.color === "cream" ? "text-ink" :
  * frame color, four paper slots, motif at the bottom. Retro Film uses grey film slots.
  */
 export function MiniFrameStrip({ frame }: { frame: CatalogFrame }) {
-  if (frame.art) return <ArtStrip frame={frame} width={76} caption="" />;
+  if (frame.art) return <ArtStrip frame={frame} width={76} wide={132} caption="" />;
   const film = frame.style === "film";
   return (
     <div
@@ -64,7 +64,7 @@ const POSES = [
  * Other frames reuse the same proportions with their own color (derived).
  */
 export function ZoomedFrameStrip({ frame, caption = "dua kota, satu frame" }: { frame: CatalogFrame; caption?: string }) {
-  if (frame.art) return <ArtStrip frame={frame} width={196} caption={caption} />;
+  if (frame.art) return <ArtStrip frame={frame} width={196} wide={300} caption={caption} />;
   const film = frame.style === "film";
   const text = frame.color === "cream" ? "text-ink" : "text-on-dark";
   return (
@@ -106,15 +106,16 @@ function Sprockets() {
 }
 
 /** A frame with overlay art (admin panel): the same strip the booth prints, with stand-in photos. */
-function ArtStrip({ frame, width, caption }: { frame: CatalogFrame; width: number; caption: string }) {
+function ArtStrip({ frame, width, wide, caption }: { frame: CatalogFrame; width: number; wide: number; caption: string }) {
+  const design = premiumDesign(frame.art!);
   return (
     <StripPreview
-      design={premiumDesign(frame.art!)}
+      design={design}
       caption={caption}
       date="26 · 11 · 2026"
       filterCss="none"
       className="shadow-[0_6px_12px_rgb(43_33_28/0.33)]"
-      style={{ width }}
+      style={{ width: isWide(design) ? wide : width }}
     />
   );
 }
