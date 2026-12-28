@@ -321,8 +321,27 @@ describe("mock API · admin", () => {
     expect(one.length).toBeGreaterThan(0);
     expect(one.length).toBeLessThan(all.length);
     const csv = await (await t.api.adminExportTransactions({}, "csv")).text();
-    expect(csv.split("\n")[0]).toBe("order_id,session_id,created_at,paid_at,status,amount_idr,item,email");
+    expect(csv.split("\n")[0]).toBe("order_id,session_id,created_at,paid_at,status,method,amount_idr,item,email");
     expect(await code(t.api.adminExportTransactions({}, "xlsx"))).toBe("EXPORT_UNAVAILABLE");
+  });
+
+  it("marks a waiting order paid in cash: the session opens, and only waiting orders qualify (Q34)", async () => {
+    await t.api.adminCreateFrame({ ...newFrame, published: true });
+    const { session, sessionToken } = await t.api.createSession({
+      ...body,
+      booth: "premium",
+      tier: "premium",
+      settings: { ...body.settings, frameId: "sakura-spring" },
+    });
+    t.setScenario("unpaid");
+    const { order } = await t.api.createOrder(session.id, sessionToken);
+    t.setScenario(null);
+    const { transaction } = await t.api.adminMarkCashPaid(order.orderId);
+    expect(transaction).toMatchObject({ orderId: order.orderId, status: "paid", method: "cash" });
+    expect((await t.api.getOrder(order.orderId, sessionToken)).order.status).toBe("paid");
+    expect((await t.api.getSession(session.id, sessionToken)).session.status).toBe("active");
+    expect(await code(t.api.adminMarkCashPaid(order.orderId))).toBe("ORDER_NOT_PENDING");
+    expect(await code(t.api.adminMarkCashPaid("ord_nope"))).toBe("ORDER_NOT_FOUND");
   });
 
   it("gives the full frame art only to a paid Premium session", async () => {

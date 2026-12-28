@@ -42,6 +42,7 @@ export interface LiveTransaction {
   email?: string;
   createdAt: string;
   paidAt?: string | null;
+  method?: "qris" | "cash" | null;
 }
 
 export function toTransaction(t: LiveTransaction): Transaction {
@@ -54,5 +55,6 @@ export function toTransaction(t: LiveTransaction): Transaction {
     email: t.email,
     createdAt: t.createdAt,
     paidAt: t.paidAt ?? undefined,
+    method: t.method ?? (t.status === "paid" ? "qris" : undefined),
   };
 }

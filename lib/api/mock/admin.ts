@@ -27,6 +27,7 @@ export const SAMPLE_TRANSACTIONS: Transaction[] = Array.from({ length: 36 }, (_,
     email: `${NAMES[i % NAMES.length]}${i}@example.com`,
     createdAt: new Date(created).toISOString(),
     paidAt: status === "paid" || status === "flagged" ? new Date(created + 40_000).toISOString() : undefined,
+    method: status === "paid" ? (i % 9 === 4 ? "cash" : "qris") : undefined,
   };
 });
 
@@ -44,9 +45,9 @@ const cell = (v: string | number | undefined) => {
 
 /** Recap as CSV (PRD F24), one row per transaction, oldest first. */
 export function transactionsCsv(rows: Transaction[]): string {
-  const head = ["order_id", "session_id", "created_at", "paid_at", "status", "amount_idr", "item", "email"];
+  const head = ["order_id", "session_id", "created_at", "paid_at", "status", "method", "amount_idr", "item", "email"];
   const body = [...rows]
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .map((t) => [t.orderId, t.sessionId, t.createdAt, t.paidAt, t.status, t.amount, t.itemLabel, t.email].map(cell).join(","));
+    .map((t) => [t.orderId, t.sessionId, t.createdAt, t.paidAt, t.status, t.method, t.amount, t.itemLabel, t.email].map(cell).join(","));
   return [head.join(","), ...body].join("\n") + "\n";
 }

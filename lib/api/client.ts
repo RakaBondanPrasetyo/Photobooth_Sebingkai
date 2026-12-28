@@ -122,6 +122,10 @@ export const liveApi: Api = {
     }
     return { transactions: rows.map(toTransaction) };
   },
+  async adminMarkCashPaid(orderId) {
+    const { transaction } = await request<{ transaction: LiveTransaction }>("POST", `/admin/transactions/${enc(orderId)}/cash`, { body: {} });
+    return { transaction: toTransaction(transaction) };
+  },
   async adminExportTransactions(range, format) {
     let res: Response;
     try {

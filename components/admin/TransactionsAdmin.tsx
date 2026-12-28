@@ -38,6 +38,9 @@ export function TransactionsAdmin() {
   const [rows, setRows] = useState<Transaction[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState<"csv" | "xlsx" | null>(null);
+  // Cash at the booth (owner, 28 Dec 2026): two taps, so a slip of the mouse can't mark an order paid.
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [marking, setMarking] = useState<string | null>(null);
 
   const load = useCallback(
     (r: DateRange) =>
@@ -59,6 +62,22 @@ export function TransactionsAdmin() {
   const shown = useMemo(() => (rows ?? []).filter((r) => status === "all" || r.status === status), [rows, status]);
   const sum = useMemo(() => summarize(rows ?? []), [rows]);
 
+  async function markCash(orderId: string) {
+    setMarking(orderId);
+    setError(null);
+    try {
+      const { transaction } = await api.adminMarkCashPaid(orderId);
+      // Keep the row as listed (item name, email); take the new payment fields.
+      setRows((list) => list?.map((r) => (r.orderId === orderId ? { ...r, status: transaction.status, method: transaction.method, paidAt: transaction.paidAt } : r)) ?? null);
+      setConfirming(null);
+    } catch (e) {
+      if (!authError(e)) setError(errorMessage(e));
+      void load(range);
+    } finally {
+      setMarking(null);
+    }
+  }
+
   async function exportAs(format: "csv" | "xlsx") {
     setExporting(format);
     setError(null);
@@ -76,7 +95,7 @@ export function TransactionsAdmin() {
       <AdminHeader
         eyebrow="TRANSACTIONS"
         title="Premium sessions"
-        intro="Every QRIS order, paid or not. Paid status comes only from Midtrans' verified webhook."
+        intro="Every QRIS order, paid or not. Paid status comes from Midtrans' verified webhook, or from you when a guest pays in cash."
         actions={
           <>
             <button type="button" onClick={() => exportAs("csv")} disabled={!!exporting} className={btnSecondary}>
@@ -210,9 +229,42 @@ export function TransactionsAdmin() {
                   </td>
                   <td className="px-4 py-2.5 text-right font-mono text-xs">{rupiah(r.amount)}</td>
                   <td className="px-4 py-2.5">
-                    <span className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.08em] uppercase ${STATUS_STYLE[r.status]}`}>
-                      {r.status}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.08em] whitespace-nowrap uppercase ${STATUS_STYLE[r.status]}`}>
+                        {r.status}
+                        {r.status === "paid" && r.method === "cash" ? " · cash" : ""}
+                      </span>
+                      {r.status === "pending" &&
+                        (confirming === r.orderId ? (
+                          <span className="flex items-center gap-1.5 whitespace-nowrap">
+                            <span className="text-xs">Got {rupiah(r.amount)} in cash?</span>
+                            <button
+                              type="button"
+                              onClick={() => markCash(r.orderId)}
+                              disabled={marking === r.orderId}
+                              className={`rounded-full border-[1.5px] border-ink bg-ink px-2.5 py-0.5 text-xs font-semibold text-cream disabled:opacity-60 ${focusRing}`}
+                            >
+                              {marking === r.orderId ? "Marking…" : "Yes, mark paid"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirming(null)}
+                              disabled={marking === r.orderId}
+                              className={`rounded-full px-2 py-0.5 text-xs text-muted underline underline-offset-2 hover:text-ink ${focusRing}`}
+                            >
+                              Cancel
+                            </button>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirming(r.orderId)}
+                            className={`rounded-full border-[1.5px] border-(--color-dashed) bg-cream px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap hover:border-ink ${focusRing}`}
+                          >
+                            Paid in cash
+                          </button>
+                        ))}
+                    </div>
                   </td>
                 </tr>
               ))

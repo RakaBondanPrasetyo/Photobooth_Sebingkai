@@ -62,6 +62,8 @@ interface StoredOrder {
   /** When the mock "webhook" settles it, and how. */
   settleAt: number | null;
   outcome: "paid" | "failed";
+  /** Marked paid in cash by the admin (Q34). */
+  cash?: boolean;
 }
 
 interface StoredShare {
@@ -375,6 +377,7 @@ export function createMockApi(opts: MockOptions = {}): Api {
         email: db.sessions[order.sessionId]?.session.email ?? "",
         createdAt: new Date(o.createdAt).toISOString(),
         paidAt: order.status === "paid" && o.settleAt !== null ? new Date(o.settleAt).toISOString() : undefined,
+        method: order.status === "paid" ? (o.cash ? "cash" : "qris") : undefined,
       };
     });
     return [...real, ...SAMPLE_TRANSACTIONS].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -865,6 +868,28 @@ export function createMockApi(opts: MockOptions = {}): Api {
       const list = transactions(db).filter((t) => inRange(t.createdAt, range));
       save(db);
       return { transactions: list };
+    },
+
+    async adminMarkCashPaid(orderId) {
+      await net();
+      adminGuard();
+      const db = load();
+      const o = db.orders?.[orderId];
+      if (!o) throw new ApiError(404, "ORDER_NOT_FOUND", "This order isn't in the list any more.");
+      const order = settle(db, o);
+      if (order.status !== "pending") {
+        save(db);
+        throw new ApiError(409, "ORDER_NOT_PENDING", "Only an order that is still waiting for payment can be marked paid.");
+      }
+      // Like the backend: paid now, the session opens, and later Midtrans news can't undo it.
+      o.order = { ...order, status: "paid" };
+      o.settleAt = now();
+      o.cash = true;
+      const s = db.sessions[order.sessionId];
+      if (s && s.session.status === "awaiting_payment") s.session = { ...s.session, status: "active" };
+      save(db);
+      const transaction = transactions(db).find((t) => t.orderId === orderId)!;
+      return { transaction };
     },
 
     async adminExportTransactions(range, format) {

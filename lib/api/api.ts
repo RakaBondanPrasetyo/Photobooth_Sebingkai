@@ -78,6 +78,8 @@ export interface Api {
   adminSetWallStatus(id: string, status: "approved" | "rejected"): Promise<{ item: AdminWallItem }>;
   adminListTransactions(range: DateRange): Promise<{ transactions: Transaction[] }>;
   adminExportTransactions(range: DateRange, format: "csv" | "xlsx"): Promise<Blob>;
+  /** Cash at the booth (owner, 28 Dec 2026): marks a waiting order paid (`POST /admin/transactions/{orderId}/cash`, Q34). */
+  adminMarkCashPaid(orderId: string): Promise<{ transaction: Transaction }>;
 
   /* Together (§6). */
   /** Host opens the room for this session (idempotent while it is open; Premium only once paid). */

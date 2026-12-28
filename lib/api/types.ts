@@ -206,6 +206,8 @@ export interface Transaction {
   email?: string;
   createdAt: string;
   paidAt?: string;
+  /** How a paid order was paid: QRIS through Midtrans, or cash marked by the admin (Q34). */
+  method?: "qris" | "cash";
 }
 
 /** Inclusive day range, `YYYY-MM-DD` (local day of the admin). */
