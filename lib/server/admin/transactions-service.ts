@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { getDb, type Database, type TransactionRow } from "../db";
+import { getSessionById, updateSessionById } from "../db/repositories/sessions";
 import {
+  getTransactionByOrderId,
   listTransactionsAdmin,
+  updateTransactionByOrderId,
   type AdminTransactionRecord,
   type TransactionSort,
 } from "../db/repositories/transactions";
@@ -22,6 +25,15 @@ export interface AdminTransactionDto {
   createdAt: string;
   email: string | null;
   itemLabel: string;
+  /** Q34: how a paid order was paid. null while not paid. */
+  method: "qris" | "cash" | null;
+}
+
+/** Q34: an order the admin marked paid in cash carries this in raw_webhook (no new column). */
+export const CASH_SOURCE = "admin_cash";
+
+function isCash(raw: TransactionRow["rawWebhook"]): boolean {
+  return !!raw && raw.source === CASH_SOURCE;
 }
 
 export interface AdminTransactionsQuery {
@@ -81,6 +93,64 @@ function toDto(record: AdminTransactionRecord): AdminTransactionDto {
     createdAt: tx.createdAt.toISOString(),
     email: session?.email ?? null,
     itemLabel: frameName ? `Premium session · ${frameName}` : "Premium session",
+    method: tx.status === "paid" ? (isCash(tx.rawWebhook) ? "cash" : "qris") : null,
+  };
+}
+
+/**
+ * Q34: cash at the booth. The admin marks a waiting order paid; the session opens like
+ * after a Midtrans settlement. Only a pending order whose QR hasn't expired qualifies, and
+ * a later Midtrans webhook for it is ignored (processMidtransWebhook keeps "paid").
+ */
+export async function markAdminTransactionCashPaid(
+  orderId: string,
+  adminEmail: string,
+  deps: { db?: Database; now?: () => Date } = {},
+): Promise<ServiceResult<{ transaction: AdminTransactionDto }>> {
+  const db = deps.db ?? getDb();
+  const now = deps.now?.() ?? new Date();
+  const tx = await getTransactionByOrderId(orderId, db);
+  if (!tx) {
+    return { ok: false, status: 404, code: "ORDER_NOT_FOUND", message: "Order not found." };
+  }
+  const expired = !!tx.qrisExpiredAt && tx.qrisExpiredAt <= now;
+  if (tx.status !== "pending" || expired) {
+    return {
+      ok: false,
+      status: 409,
+      code: "ORDER_NOT_PENDING",
+      message: "Only an order that is still waiting for payment can be marked paid.",
+    };
+  }
+
+  const updated =
+    (await updateTransactionByOrderId(
+      tx.orderId,
+      {
+        status: "paid",
+        paidAt: now,
+        rawWebhook: { source: CASH_SOURCE, markedBy: adminEmail, markedAt: now.toISOString() },
+      },
+      db,
+    )) ?? tx;
+
+  const session = tx.sessionId ? await getSessionById(tx.sessionId, db) : null;
+  if (session && session.status !== "completed" && session.status !== "expired") {
+    await updateSessionById(session.id, { status: "active", transactionId: tx.id }, db);
+  }
+  console.info(`[admin-cash] order_id=${tx.orderId} marked paid in cash by ${adminEmail}`);
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      transaction: toDto({
+        transaction: updated,
+        session: session
+          ? { id: session.id, booth: session.booth, tier: session.tier, mode: session.mode, status: session.status, email: session.email, frameName: null }
+          : null,
+      } as AdminTransactionRecord),
+    },
   };
 }
 
@@ -213,6 +283,7 @@ export async function exportAdminTransactions(
     "Email",
     "Amount (IDR)",
     "Status",
+    "Method",
     "Paid At (UTC)",
     "Created At (UTC)",
   ];
@@ -229,6 +300,7 @@ export async function exportAdminTransactions(
       dto.email ?? "",
       dto.amount,
       dto.status,
+      dto.method ?? "",
       dto.paidAt ?? "",
       dto.createdAt,
     ];

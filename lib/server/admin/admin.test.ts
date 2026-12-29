@@ -84,9 +84,26 @@ vi.mock("../db/repositories/photos", () => ({
 
 vi.mock("../db/repositories/sessions", () => ({
   getSessionById: vi.fn(async (id: string) => sessionStore.get(id) ?? null),
+  updateSessionById: vi.fn(async (id: string, patch: Partial<SessionRow>) => {
+    const row = sessionStore.get(id);
+    if (!row) return null;
+    const next = { ...row, ...patch };
+    sessionStore.set(id, next);
+    return next;
+  }),
 }));
 
 vi.mock("../db/repositories/transactions", () => ({
+  getTransactionByOrderId: vi.fn(
+    async (orderId: string) => Array.from(txStore.values()).find((t) => t.orderId === orderId) ?? null,
+  ),
+  updateTransactionByOrderId: vi.fn(async (orderId: string, patch: Partial<TransactionRow>) => {
+    const entry = Array.from(txStore.entries()).find(([, t]) => t.orderId === orderId);
+    if (!entry) return null;
+    const next = { ...entry[1], ...patch };
+    txStore.set(entry[0], next);
+    return next;
+  }),
   listTransactionsAdmin: vi.fn(
     async (filter: {
       from?: Date;
@@ -149,7 +166,8 @@ import { ADMIN_COOKIE_NAME, hashPassword, signAdminJwt } from "../auth/admin";
 import { bootstrapInitialAdmin } from "../auth/bootstrap-admin";
 import { resetRateLimits } from "../http/rate-limit";
 import { buildCsvBuffer, buildXlsxBuffer, sanitizeSpreadsheetCell } from "./export";
-import { exportAdminTransactions, listAdminTransactions } from "./transactions-service";
+import { POST as adminCashRoute } from "@/app/api/admin/transactions/[orderId]/cash/route";
+import { exportAdminTransactions, listAdminTransactions, markAdminTransactionCashPaid } from "./transactions-service";
 import { listAdminWallQueue, moderateAdminWallItem } from "./wall-service";
 
 const TEST_SECRET = "0123456789abcdef0123456789abcdef";
@@ -546,5 +564,62 @@ describe("Admin Transactions Pagination, Filtering, and Safe Export", () => {
     // Direct helper check
     expect(buildCsvBuffer(["A"], [["=1"]]).toString("utf8")).toContain("'=1");
     expect(buildXlsxBuffer("Sheet1", ["A"], [["safe"]]).subarray(0, 2).toString("ascii")).toBe("PK");
+  });
+});
+
+describe("Admin: cash payment (Q34)", () => {
+  beforeEach(() => {
+    txStore.clear();
+    sessionStore.clear();
+  });
+
+  it("marks a waiting order paid in cash, opens its session, and refuses anything else", async () => {
+    const now = new Date("2026-12-28T10:00:00Z");
+    const sessionId = randomUUID();
+    sessionStore.set(sessionId, { id: sessionId, booth: "premium", tier: "premium", mode: "single", status: "awaiting_payment", email: "guest@example.com" } as SessionRow);
+    const txId = randomUUID();
+    txStore.set("PB-CASH", {
+      id: txId,
+      orderId: "PB-CASH-1",
+      sessionId,
+      amount: 15000,
+      status: "pending",
+      qrisUrl: null,
+      qrisString: null,
+      qrisExpiredAt: new Date(now.getTime() + 10 * 60_000),
+      paidAt: null,
+      rawWebhook: null,
+      createdAt: now,
+    });
+
+    const res = await markAdminTransactionCashPaid("PB-CASH-1", "admin@sebingkai.id", { now: () => now });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.data.transaction).toMatchObject({ orderId: "PB-CASH-1", status: "paid", method: "cash", email: "guest@example.com" });
+      expect("rawWebhook" in res.data.transaction).toBe(false);
+    }
+    expect(txStore.get("PB-CASH")?.rawWebhook).toMatchObject({ source: "admin_cash", markedBy: "admin@sebingkai.id" });
+    expect(sessionStore.get(sessionId)).toMatchObject({ status: "active", transactionId: txId });
+
+    const listed = await listAdminTransactions({});
+    expect(listed.ok && listed.data.transactions[0].method).toBe("cash");
+
+    // Already paid, unknown, or expired: refused.
+    const again = await markAdminTransactionCashPaid("PB-CASH-1", "admin@sebingkai.id", { now: () => now });
+    expect(!again.ok && again.code).toBe("ORDER_NOT_PENDING");
+    const missing = await markAdminTransactionCashPaid("PB-NOPE", "admin@sebingkai.id");
+    expect(!missing.ok && missing.status).toBe(404);
+    txStore.set("PB-OLD", { ...txStore.get("PB-CASH")!, id: randomUUID(), orderId: "PB-OLD-1", status: "pending", rawWebhook: null, qrisExpiredAt: new Date(now.getTime() - 1000) });
+    const old = await markAdminTransactionCashPaid("PB-OLD-1", "admin@sebingkai.id", { now: () => now });
+    expect(!old.ok && old.code).toBe("ORDER_NOT_PENDING");
+  });
+
+  it("is for signed-in admins only", async () => {
+    const res = await adminCashRoute(
+      new NextRequest("http://localhost:3000/api/admin/transactions/PB-1/cash", { method: "POST", headers: { origin: "http://localhost:3000" } }),
+      { params: Promise.resolve({ orderId: "PB-1" }) },
+    );
+    // No admin cookie: refused (403 when the origin check fails first, 401 otherwise).
+    expect([401, 403]).toContain(res.status);
   });
 });
